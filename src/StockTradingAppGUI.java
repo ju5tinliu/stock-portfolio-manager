@@ -180,7 +180,16 @@ public class StockTradingAppGUI extends JFrame {
     public void actionPerformed(ActionEvent e) {
       JButton source = (JButton) e.getSource();
       String actionCommand = source.getText();
+      try {
+        handleAction(actionCommand);
+      } catch (IllegalArgumentException ex) {
+        // Invalid user input (bad date, symbol, quantity...): show it instead of failing.
+        JOptionPane.showMessageDialog(null, ex.getMessage(), "Invalid input",
+                JOptionPane.WARNING_MESSAGE);
+      }
+    }
 
+    private void handleAction(String actionCommand) {
       switch (actionCommand) {
         case "View Stock Gain/Loss":
           viewStockGainLoss();

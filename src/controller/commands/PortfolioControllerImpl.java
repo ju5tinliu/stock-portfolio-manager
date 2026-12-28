@@ -24,8 +24,8 @@ import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
+import model.MarketDates;
 import model.Portfolio;
-import model.Stock;
 
 /**
  * This class provides methods to manage and calculate the value of a portfolio.
@@ -33,8 +33,45 @@ import model.Stock;
  * AlphaVantageControllerImpl to fetch stock data and update portfolios.
  */
 public class PortfolioControllerImpl implements IPortfolioController {
-  AlphaVantageControllerImpl alphaVantageControllerImpl = new AlphaVantageControllerImpl();
-  private Map<String, Portfolio> portfolios = new HashMap<>();
+  private final IAlphaVantageController marketData;
+  private final File portfolioDir;
+  private final Map<String, Portfolio> portfolios = new HashMap<>();
+
+  /**
+   * Creates a controller that uses live Alpha Vantage data and saves to the "portfolios"
+   * folder.
+   */
+  public PortfolioControllerImpl() {
+    this(new AlphaVantageControllerImpl(), new File("portfolios"));
+  }
+
+  /**
+   * Creates a controller with a specific price source and save folder.
+   *
+   * @param marketData   source of daily stock prices
+   * @param portfolioDir folder where each portfolio is saved as NAME.xml
+   */
+  public PortfolioControllerImpl(IAlphaVantageController marketData, File portfolioDir) {
+    if (marketData == null || portfolioDir == null) {
+      throw new IllegalArgumentException("Price source and portfolio folder are required.");
+    }
+    this.marketData = marketData;
+    this.portfolioDir = portfolioDir;
+  }
+
+  private void autoSave(Portfolio portfolio) {
+    portfolios.put(portfolio.getName(), portfolio);
+    try {
+      savePortfolioToFile(portfolio, new File(portfolioDir, portfolio.getName() + ".xml"));
+    } catch (IOException e) {
+      System.err.println("Could not save portfolio " + portfolio.getName() + ": "
+              + e.getMessage());
+    }
+  }
+
+  private double priceOnOrBefore(String symbol, LocalDate day) {
+    return MarketDates.closeOnOrBefore(marketData.fetchStockData(symbol), day).orElse(0.0);
+  }
 
   /**
    * Adds a specified quantity of a stock to the given portfolio on a specified date.
@@ -49,13 +86,7 @@ public class PortfolioControllerImpl implements IPortfolioController {
   public void addStockToPortfolio(Portfolio portfolio, String symbol,
                                   double quantity, String date) {
     portfolio.addStock(symbol, quantity, date);
-    portfolios.put(portfolio.getName(), portfolio);
-    try {
-      savePortfolioToFile(portfolio, new File("portfolios",
-              portfolio.getName() + ".xml"));
-    } catch (IOException e) {
-      e.printStackTrace();
-    }
+    autoSave(portfolio);
   }
 
   /**
@@ -71,13 +102,7 @@ public class PortfolioControllerImpl implements IPortfolioController {
   public void removeStockFromPortfolio(Portfolio portfolio, String symbol,
                                        double quantity, String date) {
     portfolio.removeStock(symbol, quantity, date);
-    portfolios.put(portfolio.getName(), portfolio);
-    try {
-      savePortfolioToFile(portfolio, new File("portfolios",
-              portfolio.getName() + ".xml"));
-    } catch (IOException e) {
-      e.printStackTrace();
-    }
+    autoSave(portfolio);
   }
 
   /**
@@ -90,20 +115,10 @@ public class PortfolioControllerImpl implements IPortfolioController {
    */
   @Override
   public double calculatePortfolioValue(Portfolio portfolio, String date) {
+    LocalDate day = MarketDates.parse(date);
     double totalValue = 0.0;
-    Map<String, Double> composition = portfolio.getCompositionOnDate(date);
-    for (Map.Entry<String, Double> entry : composition.entrySet()) {
-      String symbol = entry.getKey();
-      double quantity = entry.getValue();
-      // Fetch stock data for the given symbol
-      List<Stock> stockData = alphaVantageControllerImpl.fetchStockData(symbol);
-      // Find the stock price on the given date
-      for (Stock stock : stockData) {
-        if (stock.getSymbol().equals(symbol) && stock.getTimestamp().equals(date)) {
-          totalValue += stock.getClose() * quantity;
-          break;
-        }
-      }
+    for (Map.Entry<String, Double> entry : portfolio.getCompositionOnDate(date).entrySet()) {
+      totalValue += priceOnOrBefore(entry.getKey(), day) * entry.getValue();
     }
     return totalValue;
   }
@@ -156,13 +171,7 @@ public class PortfolioControllerImpl implements IPortfolioController {
   @Override
   public void clearPortfolio(Portfolio portfolio) {
     portfolio.clearPortfolio();
-    portfolios.put(portfolio.getName(), portfolio);
-    try {
-      savePortfolioToFile(portfolio, new File("portfolios",
-              portfolio.getName() + ".xml"));
-    } catch (IOException e) {
-      e.printStackTrace();
-    }
+    autoSave(portfolio);
   }
 
   /**
@@ -182,23 +191,8 @@ public class PortfolioControllerImpl implements IPortfolioController {
       doc.appendChild(rootElement);
 
       for (Portfolio portfolio : portfolios.values()) {
-        Element portfolioElement = doc.createElement("Portfolio");
-        portfolioElement.setAttribute("name", portfolio.getName());
-        rootElement.appendChild(portfolioElement);
-
-        for (Map.Entry<String, Double> entry : portfolio.getStocks().entrySet()) {
-          String symbol = entry.getKey();
-          double quantity = entry.getValue();
-          String date = portfolio.getTransactionDate(symbol);
-
-          Element stockElement = doc.createElement("Stock");
-          stockElement.setAttribute("symbol", symbol);
-          stockElement.setAttribute("quantity", String.valueOf(quantity));
-          stockElement.setAttribute("date", date);
-          portfolioElement.appendChild(stockElement);
-        }
+        rootElement.appendChild(portfolio.toXml(doc));
       }
-
       TransformerFactory transformerFactory = TransformerFactory.newInstance();
       Transformer transformer = transformerFactory.newTransformer();
       transformer.setOutputProperty(OutputKeys.INDENT, "yes");
@@ -230,16 +224,7 @@ public class PortfolioControllerImpl implements IPortfolioController {
         Element portfolioElement = (Element) portfolioNodes.item(i);
         String portfolioName = portfolioElement.getAttribute("name");
         Portfolio portfolio = new Portfolio(portfolioName);
-
-        NodeList stockNodes = portfolioElement.getElementsByTagName("Stock");
-        for (int j = 0; j < stockNodes.getLength(); j++) {
-          Element stockElement = (Element) stockNodes.item(j);
-          String symbol = stockElement.getAttribute("symbol");
-          double quantity = Double.parseDouble(stockElement.getAttribute("quantity"));
-          String date = stockElement.getAttribute("date");
-          portfolio.addStock(symbol, quantity, date);
-        }
-
+        portfolio.loadXml(portfolioElement);
         portfolios.put(portfolioName, portfolio);
       }
 
@@ -333,19 +318,10 @@ public class PortfolioControllerImpl implements IPortfolioController {
    * @return a map of stock symbols to their values on the specified date
    */
   public Map<String, Double> getPortfolioValueDistribution(Portfolio portfolio, String date) {
+    LocalDate day = MarketDates.parse(date);
     Map<String, Double> distribution = new HashMap<>();
-    Map<String, Double> composition = portfolio.getCompositionOnDate(date);
-    for (Map.Entry<String, Double> entry : composition.entrySet()) {
-      String symbol = entry.getKey();
-      double quantity = entry.getValue();
-      List<Stock> stockData = alphaVantageControllerImpl.fetchStockData(symbol);
-      for (Stock stock : stockData) {
-        if (stock.getSymbol().equals(symbol) && stock.getTimestamp().equals(date)) {
-          double value = stock.getClose() * quantity;
-          distribution.put(symbol, value);
-          break;
-        }
-      }
+    for (Map.Entry<String, Double> entry : portfolio.getCompositionOnDate(date).entrySet()) {
+      distribution.put(entry.getKey(), priceOnOrBefore(entry.getKey(), day) * entry.getValue());
     }
     return distribution;
   }
@@ -362,14 +338,14 @@ public class PortfolioControllerImpl implements IPortfolioController {
   public void drawPortfolioPerformanceBarChart(Portfolio portfolio,
                                                String startDate, String endDate) {
     Map<String, Double> values = portfolio.getPortfolioValuesOverTime(startDate, endDate,
-            alphaVantageControllerImpl);
+            marketData);
     if (values.isEmpty()) {
       System.out.println("No data available for the specified range.");
       return;
     }
 
     double maxValue = values.values().stream().mapToDouble(v -> v).max().orElse(1.0);
-    int scaleFactor = (int) Math.ceil(maxValue / 50); // Scale to fit within 50 asterisks
+    int scaleFactor = Math.max(1, (int) Math.ceil(maxValue / 50)); // Scale to fit within 50 asterisks
 
     // Sort the dates
     List<String> sortedDates = new ArrayList<>(values.keySet());

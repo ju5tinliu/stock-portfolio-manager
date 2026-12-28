@@ -1,261 +1,222 @@
 package controller;
 
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
-import java.io.PrintWriter;
+import java.io.PrintStream;
 import java.util.Map;
 
-import controller.commands.MockPortfolioController;
+import controller.commands.FakeMarketData;
+import controller.commands.PortfolioControllerImpl;
 import model.Portfolio;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-
 /**
- * This class contains unit tests for the PortfolioController implementation.
- * It uses a mock implementation of the PortfolioController to verify the correct behavior
- * of portfolio management operations such as adding and removing stocks, calculating values,
- * and persisting portfolio data.
+ * Tests for {@link PortfolioControllerImpl}, using fixed prices and a temporary save folder.
  */
-
 public class PortfolioControllerTest {
-  private MockPortfolioController mockPortfolioController;
-  private Portfolio testPortfolio;
+
+  @Rule
+  public TemporaryFolder tmp = new TemporaryFolder();
+
+  private FakeMarketData prices;
+  private File saveDir;
+  private PortfolioControllerImpl controller;
+  private Portfolio portfolio;
 
   @Before
   public void setUp() {
-    mockPortfolioController = new MockPortfolioController() {
-      @Override
-      public void loadAllPortfoliosFromDirectory(String portfolios) throws IOException {
-        // This is empty in order to run the MockPortfolioController properly.
-      }
-    };
-    testPortfolio = new Portfolio("test");
+    prices = new FakeMarketData()
+            .price("AAPL", "2024-01-02", 100.0)
+            .price("AAPL", "2024-03-01", 150.0)
+            .price("GOOG", "2024-01-02", 100.0)
+            .price("GOOG", "2024-03-01", 120.0)
+            .price("MSFT", "2024-02-01", 100.0)
+            .price("MSFT", "2024-03-01", 200.0);
+    saveDir = new File(tmp.getRoot(), "portfolios");
+    controller = new PortfolioControllerImpl(prices, saveDir);
+    portfolio = new Portfolio("test");
   }
 
-  @Test
-  public void testAddStockToPortfolio() {
-    String stockSymbol = "AAPL";
-    double quantity = 10.5;
-    String date = "2024-06-01";
-    mockPortfolioController.addStockToPortfolio(testPortfolio, stockSymbol, quantity, date);
-
-    assertEquals(10.5, testPortfolio.getStocks().get(stockSymbol), 0.001);
-    assertEquals(date, testPortfolio.getTransactionDate(stockSymbol));
-  }
-
-  @Test(expected = IllegalArgumentException.class)
-  public void testAddStockToPortfolioWithNegativeQuantity() {
-    mockPortfolioController.addStockToPortfolio(testPortfolio, "AAPL", -10.0,
-            "2024-06-01");
-  }
-
-  @Test
-  public void testRemoveStockFromPortfolio() {
-    String stockSymbol = "AAPL";
-    double quantity = 10.5;
-    String addDate = "2024-06-01";
-    String removeDate = "2024-06-02";
-    mockPortfolioController.addStockToPortfolio(testPortfolio, stockSymbol, quantity, addDate);
-    mockPortfolioController.removeStockFromPortfolio(testPortfolio, stockSymbol,
-            5.0, removeDate);
-
-    assertEquals(5.5, testPortfolio.getStocks().get(stockSymbol), 0.001);
-    assertEquals(removeDate, testPortfolio.getTransactionDate(stockSymbol));
+  private void buyThree() {
+    controller.addStockToPortfolio(portfolio, "AAPL", 10.0, "2024-01-02");
+    controller.addStockToPortfolio(portfolio, "GOOG", 5.0, "2024-01-02");
+    controller.addStockToPortfolio(portfolio, "MSFT", 20.0, "2024-02-01");
   }
 
   @Test(expected = IllegalArgumentException.class)
-  public void testRemoveStockFromPortfolioWithNegativeQuantity() {
-    mockPortfolioController.removeStockFromPortfolio(testPortfolio, "AAPL", -10.0,
-            "2024-06-02");
-  }
-
-  @Test(expected = IllegalArgumentException.class)
-  public void testRemoveStockFromPortfolioWithMoreThanExists() {
-    mockPortfolioController.addStockToPortfolio(testPortfolio, "AAPL", 10.0,
-            "2024-06-01");
-    mockPortfolioController.removeStockFromPortfolio(testPortfolio, "AAPL", 20.0,
-            "2024-06-02");
+  public void constructorRequiresPriceSource() {
+    new PortfolioControllerImpl(null, saveDir);
   }
 
   @Test
-  public void testCalculatePortfolioValue() {
-    String stockSymbol = "AAPL";
-    double quantity = 10.0;
-    String date = "2024-06-01";
-    mockPortfolioController.addStockToPortfolio(testPortfolio, stockSymbol, quantity, date);
+  public void addAndRemoveAutoSaveAndRegisterPortfolio() throws IOException {
+    controller.addStockToPortfolio(portfolio, "AAPL", 10.5, "2024-06-01");
+    controller.removeStockFromPortfolio(portfolio, "AAPL", 5.0, "2024-06-02");
 
-    double expectedValue = 1000.0; // 100.0 (mock price) * 10 (quantity)
-    double actualValue = mockPortfolioController.calculatePortfolioValue(testPortfolio,
-            "2024-06-07");
+    assertEquals(5.5, portfolio.getStocks().get("AAPL"), 0.001);
+    assertEquals("2024-06-02", portfolio.getTransactionDate("AAPL"));
+    assertEquals(portfolio, controller.getPortfolio("test"));
 
-    assertEquals(expectedValue, actualValue, 0.001);
+    File saved = new File(saveDir, "test.xml");
+    assertTrue(saved.isFile());
+    Portfolio reloaded = new Portfolio("x");
+    reloaded.loadFromFile(saved);
+    assertEquals(5.5, reloaded.getStocks().get("AAPL"), 0.001);
+  }
 
-    mockPortfolioController.clearPortfolio(testPortfolio);
+  @Test(expected = IllegalArgumentException.class)
+  public void addRejectsNegativeQuantity() {
+    controller.addStockToPortfolio(portfolio, "AAPL", -10.0, "2024-06-01");
+  }
 
-    mockPortfolioController.addStockToPortfolio(testPortfolio, "AAPL", 10.0,
-            "2024-01-01");
-    mockPortfolioController.addStockToPortfolio(testPortfolio, "GOOG", 5.0,
-            "2024-01-01");
-    mockPortfolioController.addStockToPortfolio(testPortfolio, "MSFT", 20.0,
-            "2024-02-01");
+  @Test(expected = IllegalArgumentException.class)
+  public void addRejectsInvalidDate() {
+    controller.addStockToPortfolio(portfolio, "AAPL", 10.0, "invalid-date");
+  }
 
-    double expectedValue2 = 3500.0; // 100.0 (mock price) * (10+5+20) shares
-    double actualValue2 = mockPortfolioController.calculatePortfolioValue(testPortfolio,
+  @Test(expected = IllegalArgumentException.class)
+  public void removeRejectsInvalidDate() {
+    controller.addStockToPortfolio(portfolio, "AAPL", 10.0, "2024-01-01");
+    controller.removeStockFromPortfolio(portfolio, "AAPL", 5.0, "invalid-date");
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void removeRejectsMoreThanHeld() {
+    controller.addStockToPortfolio(portfolio, "AAPL", 10.0, "2024-01-01");
+    controller.removeStockFromPortfolio(portfolio, "AAPL", 20.0, "2024-01-02");
+  }
+
+  @Test
+  public void valueUsesHoldingsAndPricesOnThatDate() {
+    buyThree();
+    // Jan 2: 10 AAPL @100 + 5 GOOG @100 (MSFT not bought yet)
+    assertEquals(1500.0, controller.calculatePortfolioValue(portfolio, "2024-01-02"), 0.001);
+    // Mar 1: 10 @150 + 5 @120 + 20 @200
+    assertEquals(6100.0, controller.calculatePortfolioValue(portfolio, "2024-03-01"), 0.001);
+  }
+
+  @Test
+  public void valueOnNonTradingDayUsesLastClose() {
+    buyThree();
+    // 2024-02-03 is a Saturday: AAPL/GOOG last traded 01-02, MSFT 02-01.
+    assertEquals(3500.0, controller.calculatePortfolioValue(portfolio, "2024-02-03"), 0.001);
+  }
+
+  @Test
+  public void valueIsZeroBeforeAnyPurchase() {
+    buyThree();
+    assertEquals(0.0, controller.calculatePortfolioValue(portfolio, "2023-12-31"), 0.001);
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void valueRejectsInvalidDate() {
+    buyThree();
+    controller.calculatePortfolioValue(portfolio, "invalid-date");
+  }
+
+  @Test
+  public void distributionSplitsValueByStock() {
+    buyThree();
+    Map<String, Double> distribution = controller.getPortfolioValueDistribution(portfolio,
             "2024-03-01");
-
-    assertEquals(expectedValue2, actualValue2, 0.001);
-  }
-
-  @Test(expected = IllegalArgumentException.class)
-  public void testCalculatePortfolioValueWithInvalidDate() {
-    mockPortfolioController.addStockToPortfolio(testPortfolio, "AAPL", 10.0,
-            "2024-06-01");
-    mockPortfolioController.calculatePortfolioValue(testPortfolio, "invalid-date");
+    assertEquals(1500.0, distribution.get("AAPL"), 0.001);
+    assertEquals(600.0, distribution.get("GOOG"), 0.001);
+    assertEquals(4000.0, distribution.get("MSFT"), 0.001);
   }
 
   @Test
-  public void testGetPortfolioValueDistribution() {
-    mockPortfolioController.addStockToPortfolio(testPortfolio, "AAPL", 10.0,
-            "2024-01-01");
-    mockPortfolioController.addStockToPortfolio(testPortfolio, "GOOG", 5.0,
-            "2024-01-01");
-    mockPortfolioController.addStockToPortfolio(testPortfolio, "MSFT", 20.0,
-            "2024-02-01");
-
-    Map<String, Double> distribution = mockPortfolioController
-            .getPortfolioValueDistribution(testPortfolio, "2024-03-01");
-
-    assertEquals(1000.0, distribution.get("AAPL"), 0.001);
-    assertEquals(500.0, distribution.get("GOOG"), 0.001);
-    assertEquals(2000.0, distribution.get("MSFT"), 0.001);
-    double totalValue = distribution.values().stream().mapToDouble(Double::doubleValue).sum();
-    assertEquals(3500.0, totalValue, 0.001);
-  }
-
-  @Test
-  public void testPersistPortfolio() throws IOException {
-    mockPortfolioController.addStockToPortfolio(testPortfolio, "AAPL", 10.0,
-            "2024-06-01");
-    mockPortfolioController.addStockToPortfolio(testPortfolio, "GOOG", 15.0,
-            "2024-06-01");
-
-    File file = new File("TestPortfolio.xml");
-    mockPortfolioController.savePortfolioToFile(testPortfolio, file);
-
-    Portfolio loadedPortfolio = mockPortfolioController.loadPortfolioFromFile(file);
-
-    Map<String, Double> loadedStocks = loadedPortfolio.getStocks();
-    assertEquals(10.0, loadedStocks.get("AAPL"), 0.001);
-    assertEquals(15.0, loadedStocks.get("GOOG"), 0.001);
-  }
-
-  @Test
-  public void testClearPortfolio() {
-    mockPortfolioController.addStockToPortfolio(testPortfolio, "AAPL", 10.0,
-            "2024-06-01");
-    mockPortfolioController.addStockToPortfolio(testPortfolio, "GOOG", 15.0,
-            "2024-06-01");
-
-    mockPortfolioController.clearPortfolio(testPortfolio);
-
-    assertTrue(testPortfolio.getStocks().isEmpty());
-    assertTrue(testPortfolio.getTransactionDate("AAPL") == null);
-    assertTrue(testPortfolio.getTransactionDate("GOOG") == null);
-  }
-
-  @Test
-  public void testGetCompositionOnSpecificDate() {
-    Portfolio portfolio = new Portfolio("TestPortfolio");
-    portfolio.addStock("AAPL", 10.0, "2024-01-01");
-    portfolio.addStock("GOOG", 5.0, "2024-01-01");
-    portfolio.addStock("MSFT", 20.0, "2024-02-01");
-
-    Map<String, Double> composition = portfolio.getCompositionOnDate("2024-02-01");
+  public void compositionDelegatesToPortfolio() {
+    buyThree();
+    Map<String, Double> composition = controller.getPortfolioCompositionOnDate(portfolio,
+            "2024-01-15");
+    assertEquals(2, composition.size());
     assertEquals(10.0, composition.get("AAPL"), 0.001);
-    assertEquals(5.0, composition.get("GOOG"), 0.001);
-    assertEquals(20.0, composition.get("MSFT"), 0.001);
   }
 
   @Test
-  public void testCalculatePortfolioValueOnSpecificDate() {
-    Portfolio portfolio = new Portfolio("TestPortfolio");
-    mockPortfolioController.addStockToPortfolio(portfolio, "AAPL", 10.0,
-            "2024-01-01");
-    mockPortfolioController.addStockToPortfolio(portfolio, "GOOG", 5.0,
-            "2024-01-01");
-    mockPortfolioController.addStockToPortfolio(portfolio, "MSFT", 20.0,
-            "2024-02-01");
-
-    double expectedValue = 3500.0; // Mock values assume each stock price is 100.0
-    double actualValue = mockPortfolioController.calculatePortfolioValue(portfolio,
-            "2024-03-01");
-    assertEquals(expectedValue, actualValue, 0.001);
+  public void clearEmptiesPortfolio() {
+    buyThree();
+    controller.clearPortfolio(portfolio);
+    assertTrue(portfolio.getStocks().isEmpty());
+    assertNull(portfolio.getTransactionDate("AAPL"));
   }
 
   @Test
-  public void testParsePersistedData() throws IOException {
-    Portfolio portfolio = new Portfolio("TestPortfolio");
-    String xmlData = "<Portfolio name=\"TestPortfolio\">" +
-            "<Stock symbol=\"AAPL\" quantity=\"10.0\" date=\"2024-01-01\"/>" +
-            "<Stock symbol=\"GOOG\" quantity=\"5.0\" date=\"2024-01-01\"/>" +
-            "<Stock symbol=\"MSFT\" quantity=\"20.0\" date=\"2024-02-01\"/>" +
-            "</Portfolio>";
-    File file = new File("TestPortfolio.xml");
-    try (PrintWriter out = new PrintWriter(file)) {
-      out.println(xmlData);
+  public void saveAndLoadSingleFile() throws IOException {
+    buyThree();
+    File file = new File(tmp.getRoot(), "single.xml");
+    controller.savePortfolioToFile(portfolio, file);
+
+    PortfolioControllerImpl other = new PortfolioControllerImpl(prices, saveDir);
+    Portfolio loaded = other.loadPortfolioFromFile(file);
+    assertEquals(portfolio.getTransactionHistory(), loaded.getTransactionHistory());
+    assertEquals(loaded, other.getPortfolio("test"));
+  }
+
+  @Test
+  public void saveAndLoadAllPortfoliosInOneFile() throws IOException {
+    buyThree();
+    Portfolio second = new Portfolio("second");
+    controller.addStockToPortfolio(second, "GOOG", 3, "2024-01-02");
+    File file = new File(tmp.getRoot(), "all.xml");
+    controller.saveAllPortfoliosToFile(file);
+
+    PortfolioControllerImpl other = new PortfolioControllerImpl(prices, saveDir);
+    other.loadAllPortfoliosFromFile(file);
+    assertEquals(2, other.getAllPortfolios().size());
+    assertEquals(portfolio.getTransactionHistory(),
+            other.getPortfolio("test").getTransactionHistory());
+    assertEquals(3.0, other.getPortfolio("second").getStocks().get("GOOG"), 0.001);
+  }
+
+  @Test
+  public void saveAndLoadDirectory() throws IOException {
+    buyThree();
+    File dir = new File(tmp.getRoot(), "dir");
+    controller.saveAllPortfoliosToDirectory(dir.getPath());
+
+    PortfolioControllerImpl other = new PortfolioControllerImpl(prices, saveDir);
+    other.loadAllPortfoliosFromDirectory(dir.getPath());
+    assertEquals(35.0, other.getPortfolio("test").getStocks().values().stream()
+            .mapToDouble(Double::doubleValue).sum(), 0.001);
+  }
+
+  @Test(expected = IOException.class)
+  public void loadingMissingDirectoryFails() throws IOException {
+    controller.loadAllPortfoliosFromDirectory(new File(tmp.getRoot(), "nope").getPath());
+  }
+
+  @Test
+  public void addGetAndRemovePortfolio() {
+    controller.addPortfolio(portfolio);
+    assertEquals(portfolio, controller.getPortfolio("test"));
+    controller.removePortfolio("test");
+    assertNull(controller.getPortfolio("test"));
+  }
+
+  @Test
+  public void performanceChartPrintsBars() {
+    buyThree();
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    PrintStream original = System.out;
+    System.setOut(new PrintStream(out));
+    try {
+      controller.drawPortfolioPerformanceBarChart(portfolio, "2024-01-02", "2024-01-04");
+    } finally {
+      System.setOut(original);
     }
-    portfolio.loadFromFile(file);
-
-    Map<String, Double> stocks = portfolio.getStocks();
-    assertEquals(10.0, stocks.get("AAPL"), 0.001);
-    assertEquals(5.0, stocks.get("GOOG"), 0.001);
-    assertEquals(20.0, stocks.get("MSFT"), 0.001);
+    String chart = out.toString();
+    assertTrue(chart.contains("Performance of portfolio test"));
+    assertTrue(chart.contains("2024-01-02: " + "*".repeat(50)));
+    assertTrue(chart.contains("Scale: * = $30"));
   }
-
-  @Test
-  public void testCalculateCostBasis() {
-    Portfolio portfolio = new Portfolio("TestPortfolio");
-    mockPortfolioController.addStockToPortfolio(portfolio, "AAPL", 10.0,
-            "2024-01-01");
-    mockPortfolioController.addStockToPortfolio(portfolio, "GOOG", 5.0,
-            "2024-01-01");
-    mockPortfolioController.addStockToPortfolio(portfolio, "MSFT", 20.0,
-            "2024-02-01");
-
-    double expectedCostBasis = 3500.0; // Mock values assume each stock price is 100.0
-    double actualCostBasis = mockPortfolioController.calculatePortfolioValue(portfolio,
-            "2024-03-01");
-    assertEquals(expectedCostBasis, actualCostBasis, 0.001);
-  }
-
-  @Test(expected = IllegalArgumentException.class)
-  public void testAddStockWithInvalidDate() {
-    Portfolio portfolio = new Portfolio("TestPortfolio");
-    mockPortfolioController.addStockToPortfolio(portfolio, "AAPL", 10.0,
-            "invalid-date");
-  }
-
-  @Test(expected = IllegalArgumentException.class)
-  public void testRemoveStockWithInvalidDate() {
-    Portfolio portfolio = new Portfolio("TestPortfolio");
-    mockPortfolioController.addStockToPortfolio(portfolio, "AAPL", 10.0,
-            "2024-01-01");
-    mockPortfolioController.removeStockFromPortfolio(portfolio, "AAPL", 5.0,
-            "invalid-date");
-  }
-
-  @Test(expected = IllegalArgumentException.class)
-  public void testRemoveStockExceedingQuantity() {
-    Portfolio portfolio = new Portfolio("TestPortfolio");
-    mockPortfolioController.addStockToPortfolio(portfolio, "AAPL", 10.0,
-            "2024-01-01");
-    mockPortfolioController.removeStockFromPortfolio(portfolio, "AAPL", 20.0,
-            "2024-01-02");
-  }
-
 }

@@ -1,140 +1,123 @@
 package controller.commands;
 
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Date;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
+import model.MarketDates;
 import model.Stock;
 
-
 /**
- * The class which provides methods to perform calculations on stock data,
- * such as calculating the gain/loss, moving averages, and identifying crossovers.
+ * Calculations on a single stock's daily price data: gain/loss, moving averages and
+ * crossovers. Dates must be in YYYY-MM-DD format; malformed dates throw
+ * {@link IllegalArgumentException} so the user sees an error instead of a misleading 0.
  */
 public class StockControllerImpl implements IStockController {
-  private SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
 
   /**
-   * Calculates the percentage gain or loss of a stock over a specific time.
+   * Calculates the percentage gain or loss between the closing prices on two trading days.
    *
-   *
-   * @param stocks    the list of Stock objects containing stock data
-   * @param startDate the start date of the period
-   * @param endDate   the end date of the period
-   * @return the percentage gain or loss over the specified period or else returns 0.0
+   * @param stocks    the daily stock data
+   * @param startDate the start date (YYYY-MM-DD)
+   * @param endDate   the end date (YYYY-MM-DD)
+   * @return the percentage change rounded to two decimals, or 0.0 if either date has no data
+   * @throws IllegalArgumentException if a date is malformed or the start is after the end
    */
   @Override
   public double calculateGainLoss(List<Stock> stocks, String startDate, String endDate) {
-    try {
-      Date start = dateFormat.parse(startDate);
-      Date end = dateFormat.parse(endDate);
-      double startPrice = 0.0;
-      double endPrice = 0.0;
-
-      for (Stock stock : stocks) {
-        Date date = dateFormat.parse(stock.getTimestamp());
-        if (date.equals(start)) {
-          startPrice = stock.getClose();
-        }
-        if (date.equals(end)) {
-          endPrice = stock.getClose();
-        }
-      }
-
-      if (startPrice == 0.0 || endPrice == 0.0) {
-        return 0.0; // If any price is not found
-      }
-
-      return Math.round(((endPrice - startPrice) / startPrice) * 100 * 100.0) / 100.0;
-
-    } catch (ParseException e) {
-      System.out.println("Date is Invalid try again");
+    LocalDate start = MarketDates.parse(startDate);
+    LocalDate end = MarketDates.parse(endDate);
+    if (start.isAfter(end)) {
+      throw new IllegalArgumentException("Start date must not be after end date.");
+    }
+    Optional<Stock> startStock = MarketDates.onDate(stocks, start);
+    Optional<Stock> endStock = MarketDates.onDate(stocks, end);
+    if (startStock.isEmpty() || endStock.isEmpty() || startStock.get().getClose() == 0.0) {
       return 0.0;
     }
+    double startPrice = startStock.get().getClose();
+    double endPrice = endStock.get().getClose();
+    return round2((endPrice - startPrice) / startPrice * 100);
   }
 
   /**
-   * Calculates the moving average of a stock over a specified time.
+   * Calculates the average closing price over the x most recent trading days on or before
+   * the given date.
    *
-   * @param stocks the list of Stock objects containing the stock data
-   * @param date   the target date
-   * @param x      the number of days which to calculate the moving average
-   * @return returns the number of days in moving average.
+   * @param stocks the daily stock data
+   * @param date   the target date (YYYY-MM-DD)
+   * @param x      the number of trading days to average
+   * @return the moving average rounded to two decimals, or 0.0 if there are fewer than x days
+   * @throws IllegalArgumentException if the date is malformed or x is not positive
    */
   @Override
   public double calculateMovingAverage(List<Stock> stocks, String date, int x) {
-    try {
-      Date targetDate = dateFormat.parse(date);
-      List<Stock> filteredStocks = stocks.stream()
-              .filter(stock -> {
-                try {
-                  return dateFormat.parse(stock.getTimestamp()).compareTo(targetDate) <= 0;
-                } catch (ParseException e) {
-                  e.printStackTrace();
-                  return false;
-                }
-              })
-              .sorted((s1, s2) -> {
-                try {
-                  return dateFormat.parse(s2.getTimestamp()).compareTo(
-                          dateFormat.parse(s1.getTimestamp()));
-                } catch (ParseException e) {
-                  e.printStackTrace();
-                  return 0;
-                }
-              })
-              .limit(x)
-              .collect(Collectors.toList());
-
-      if (filteredStocks.size() < x) {
-        return 0.0; // Not enough data
-      }
-
-      double sum = 0.0;
-      for (Stock stock : filteredStocks) {
-        sum += stock.getClose();
-      }
-
-      return Math.round(sum / x * 100.0) / 100.0;
-
-    } catch (ParseException e) {
-      System.out.println("Date is Invalid try again");
+    LocalDate target = MarketDates.parse(date);
+    requirePositiveWindow(x);
+    String key = target.toString();
+    List<Stock> window = stocks.stream()
+            .filter(s -> s.getTimestamp().compareTo(key) <= 0)
+            .sorted(Comparator.comparing(Stock::getTimestamp).reversed())
+            .limit(x)
+            .collect(Collectors.toList());
+    if (window.size() < x) {
       return 0.0;
     }
+    return round2(window.stream().mapToDouble(Stock::getClose).sum() / x);
   }
 
   /**
-   * Finds the dates where the stock price crosses above its moving average
-   * at a specific time.
+   * Finds the trading days in a date range where the closing price is above its x-day moving
+   * average. Days without x days of history are skipped.
    *
-   * @param stocks    the list fo Stock objects containing stock data
-   * @param startDate the start date of a time
-   * @param endDate   the end date of a time
-   * @param x         the numbers of days for moving average calculation
-   * @return returns a list of dates where crossovers occur
+   * @param stocks    the daily stock data
+   * @param startDate the start of the range (YYYY-MM-DD), inclusive
+   * @param endDate   the end of the range (YYYY-MM-DD), inclusive
+   * @param x         the number of trading days in the moving average
+   * @return the matching dates in ascending order
+   * @throws IllegalArgumentException if a date is malformed, the start is after the end,
+   *                                  or x is not positive
    */
   @Override
   public List<String> findCrossovers(List<Stock> stocks, String startDate, String endDate, int x) {
-    List<String> crossovers = new ArrayList<>();
-    try {
-      Date start = dateFormat.parse(startDate);
-      Date end = dateFormat.parse(endDate);
+    LocalDate start = MarketDates.parse(startDate);
+    LocalDate end = MarketDates.parse(endDate);
+    if (start.isAfter(end)) {
+      throw new IllegalArgumentException("Start date must not be after end date.");
+    }
+    requirePositiveWindow(x);
 
-      for (Stock stock : stocks) {
-        Date date = dateFormat.parse(stock.getTimestamp());
-        if (!date.before(start) && !date.after(end)) {
-          double movingAverage = calculateMovingAverage(stocks, stock.getTimestamp(), x);
-          if (stock.getClose() > movingAverage) {
-            crossovers.add(stock.getTimestamp());
-          }
-        }
+    List<Stock> sorted = new ArrayList<>(stocks);
+    sorted.sort(Comparator.comparing(Stock::getTimestamp));
+    String from = start.toString();
+    String to = end.toString();
+
+    List<String> crossovers = new ArrayList<>();
+    double windowSum = 0.0;
+    for (int i = 0; i < sorted.size(); i++) {
+      windowSum += sorted.get(i).getClose();
+      if (i >= x) {
+        windowSum -= sorted.get(i - x).getClose();
       }
-    } catch (ParseException e) {
-      System.out.println("Date is Invalid try again");
+      String day = sorted.get(i).getTimestamp();
+      boolean inRange = day.compareTo(from) >= 0 && day.compareTo(to) <= 0;
+      if (inRange && i + 1 >= x && sorted.get(i).getClose() > windowSum / x) {
+        crossovers.add(day);
+      }
     }
     return crossovers;
+  }
+
+  private static void requirePositiveWindow(int x) {
+    if (x <= 0) {
+      throw new IllegalArgumentException("Number of days must be positive.");
+    }
+  }
+
+  private static double round2(double value) {
+    return Math.round(value * 100.0) / 100.0;
   }
 }

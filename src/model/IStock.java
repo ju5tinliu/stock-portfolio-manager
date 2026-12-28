@@ -70,10 +70,10 @@ public interface IStock {
   /**
    * Gets the volume of the stock traded.
    */
-  int getVolume();
+  long getVolume();
 
   /**
    * Sets the volume of the stock traded.
    */
-  void setVolume(int volume);
+  void setVolume(long volume);
 }

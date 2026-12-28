@@ -10,7 +10,7 @@ public class Stock implements IStock {
   private double high;
   private double low;
   private double close;
-  private int volume;
+  private long volume;
 
   /**
    * Gets the stock symbol.
@@ -41,20 +41,7 @@ public class Stock implements IStock {
    */
   @Override
   public void setTimestamp(String timestamp) {
-    if (!isValidDate(timestamp)) {
-      throw new IllegalArgumentException("Invalid date format");
-    }
-    this.timestamp = timestamp;
-  }
-
-  /**
-   * Checks if the date inputted is valid.
-   */
-
-  private boolean isValidDate(String date) {
-    // Regular expression to match the format yyyy-MM-dd
-    String regex = "^(\\d{4})-(\\d{2})-(\\d{2})$";
-    return date.matches(regex);
+    this.timestamp = MarketDates.parse(timestamp).toString();
   }
 
   /**
@@ -139,7 +126,7 @@ public class Stock implements IStock {
    * Gets the trading volume of the stock.
    */
   @Override
-  public int getVolume() {
+  public long getVolume() {
     return volume;
   }
 
@@ -147,7 +134,7 @@ public class Stock implements IStock {
    * Sets the trading volume of the stock.
    */
   @Override
-  public void setVolume(int volume) {
+  public void setVolume(long volume) {
     if (volume < 0) {
       throw new IllegalArgumentException("Volume cannot be negative");
     }

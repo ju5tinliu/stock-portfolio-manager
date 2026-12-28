@@ -58,7 +58,8 @@ public class ConsoleViewTest {
             "11. Clear Portfolio\n" +
             "12. View Portfolio Performance Over Time\n" +
             "13. Update Portfolio\n" +
-            "14. Exit\n";
+            "14. Exit\n" +
+            "\n\nMake sure to Update Portfolio (13) to save the changes!\n";
 
     // Assert that the captured output matches the expected output
     assertEquals(expectedOutput, outContent.toString().replace("\r", ""));

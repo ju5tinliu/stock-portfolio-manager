@@ -7,221 +7,194 @@ import org.w3c.dom.NodeList;
 import java.io.File;
 import java.io.IOException;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
-import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
-import controller.commands.AlphaVantageControllerImpl;
+import controller.commands.IAlphaVantageController;
 
 /**
- * The class to represent the collection of stocks.
- * It allows adding/removing stocks and keeps track of the
- * quantities of each stock.
+ * A named collection of stock holdings with a dated transaction history.
+ *
+ * <p>Every buy and sell is recorded against its date, so the portfolio can report what it held
+ * on any past date. Several transactions in the same stock on the same day are combined.
+ * Saved files keep the full history.
  */
 public class Portfolio implements IPortfolio {
+
+  /** Ticker format: a letter followed by up to 9 letters, digits, dots or dashes (BRK.B). */
+  private static final Pattern SYMBOL_PATTERN = Pattern.compile("[A-Z][A-Z0-9.\\-]{0,9}");
+  private static final double EPSILON = 1e-9;
+
   private String name;
-  private Map<String, Double> stocks; // Stock symbol and quantity
-  private Map<String, TreeMap<String, Double>> transactionHistory;
-  private static final List<String> VALID_STOCK_SYMBOLS = Arrays.asList("AAPL",
-          "GOOG", "MSFT", "TSLA", "AMZN");
+  /** Current total shares per symbol, across all recorded transactions. */
+  private final Map<String, Double> stocks = new HashMap<>();
+  /** Per symbol: date (YYYY-MM-DD) to net shares bought (+) or sold (-) that day. */
+  private final Map<String, TreeMap<String, Double>> transactionHistory = new HashMap<>();
 
   /**
-   * Constructs a new portfolio with a given name.
+   * Constructs a new, empty portfolio.
    *
    * @param name name of the portfolio
    */
   public Portfolio(String name) {
     this.name = name;
-    this.stocks = new HashMap<>();
-    this.transactionHistory = new HashMap<>();
   }
 
   /**
    * Returns the name of the portfolio.
+   *
+   * @return the portfolio name
    */
   public String getName() {
     return name;
   }
 
   /**
-   * Returns the stocks in the portfolio as well as their quantities.
+   * Returns the current number of shares per symbol. The map is read-only.
    *
-   * @return a map of stock symbols to their quantities
+   * @return symbol to share count
    */
   @Override
   public Map<String, Double> getStocks() {
-    return stocks;
+    return Collections.unmodifiableMap(stocks);
   }
 
-  private void validateStockSymbol(String symbol) throws IllegalArgumentException {
-    if (!VALID_STOCK_SYMBOLS.contains(symbol)) {
-      throw new IllegalArgumentException("Invalid stock symbol: " + symbol);
+  /**
+   * Normalizes a ticker symbol to upper case and checks its format.
+   *
+   * @param symbol the symbol entered by the user
+   * @return the normalized symbol
+   * @throws IllegalArgumentException if the symbol is empty or not a valid ticker format
+   */
+  public static String normalizeSymbol(String symbol) {
+    String s = symbol == null ? "" : symbol.trim().toUpperCase();
+    if (!SYMBOL_PATTERN.matcher(s).matches()) {
+      throw new IllegalArgumentException("Invalid stock symbol: \"" + symbol + "\"");
+    }
+    return s;
+  }
+
+  private static void requirePositiveQuantity(double quantity) {
+    if (!(quantity > 0) || Double.isInfinite(quantity)) {
+      throw new IllegalArgumentException("Quantity must be a positive number.");
     }
   }
 
   /**
-   * Adds a specified quantity of a stock to the portfolio on a given date.
-   * If the stock is already in the portfolio, the quantity is increased by the specified amount.
-   * This method was enhanced to include the date of the transaction for better tracking and
-   * historical data purposes.
+   * Buys shares of a stock on a date.
    *
-   * @param symbol   the stock symbol
-   * @param quantity the amount of stock to add
-   * @param date     the date of the transaction
+   * @throws IllegalArgumentException for an invalid symbol, date or non-positive quantity
    */
   @Override
   public void addStock(String symbol, double quantity, String date) {
-    validateStockSymbol(symbol);
-    if (quantity < 0) {
-      throw new IllegalArgumentException("Quantity cannot be negative");
-    }
-    stocks.put(symbol, stocks.getOrDefault(symbol, 0.0) + quantity);
-    transactionHistory.computeIfAbsent(symbol, k -> new TreeMap<>()).put(date, quantity);
+    String sym = normalizeSymbol(symbol);
+    requirePositiveQuantity(quantity);
+    String day = MarketDates.parse(date).toString();
+    record(sym, day, quantity);
   }
 
   /**
-   * Removes the specified quantity of stock from the portfolio on a given date.
-   * If the quantity removed is greater than or equal to the current quantity,
-   * the stock is removed from the portfolio. Otherwise, the stock's quantity
-   * is just decreased by the specified amount.
-   * This method was enhanced to include the date of the transaction for better tracking and
-   * historical data purposes.
+   * Sells shares of a stock on a date. The portfolio must hold at least that many shares on
+   * that date, and the sale must not leave a negative position on any later date.
    *
-   * @param symbol   the stock symbol
-   * @param quantity the amount of stock to remove
-   * @param date     the date of the transaction
+   * @throws IllegalArgumentException for invalid input or if not enough shares are held
    */
   @Override
   public void removeStock(String symbol, double quantity, String date) {
-    validateStockSymbol(symbol);
-    if (quantity < 0) {
-      throw new IllegalArgumentException("Quantity cannot be negative");
+    String sym = normalizeSymbol(symbol);
+    requirePositiveQuantity(quantity);
+    String day = MarketDates.parse(date).toString();
+
+    TreeMap<String, Double> history = transactionHistory.get(sym);
+    if (history == null || sharesOn(history, day) + EPSILON < quantity) {
+      throw new IllegalArgumentException("Not enough " + sym + " shares held on " + day
+              + " to sell " + quantity + ".");
     }
-    if (!stocks.containsKey(symbol) || stocks.get(symbol) < quantity) {
-      throw new IllegalArgumentException("Not enough stock to remove");
+    // Make sure later transactions still never sell more than is held.
+    double running = sharesOn(history, day) - quantity;
+    for (double change : history.tailMap(day, false).values()) {
+      running += change;
+      if (running < -EPSILON) {
+        throw new IllegalArgumentException("Selling " + quantity + " " + sym + " on " + day
+                + " conflicts with later sales.");
+      }
     }
-    double currentQuantity = stocks.get(symbol);
-    if (currentQuantity <= quantity) {
+    record(sym, day, -quantity);
+  }
+
+  private void record(String symbol, String day, double change) {
+    TreeMap<String, Double> history = transactionHistory.computeIfAbsent(symbol,
+        k -> new TreeMap<>());
+    history.merge(day, change, Double::sum);
+    double total = stocks.getOrDefault(symbol, 0.0) + change;
+    if (Math.abs(total) < EPSILON) {
       stocks.remove(symbol);
-      transactionHistory.get(symbol).put(date, -quantity);
     } else {
-      stocks.put(symbol, currentQuantity - quantity);
-      transactionHistory.get(symbol).put(date, -quantity);
+      stocks.put(symbol, total);
     }
   }
 
+  private static double sharesOn(TreeMap<String, Double> history, String day) {
+    double sum = 0.0;
+    for (double change : history.headMap(day, true).values()) {
+      sum += change;
+    }
+    return sum;
+  }
+
   /**
-   * Returns the composition of the portfolio on a specific date.
+   * Returns the shares held in each stock at the end of the given date.
    *
-   * @param date the date for which the composition is requested
-   * @return a map of stock symbols to their quantities on the given date
+   * @throws IllegalArgumentException if the date is malformed
    */
   @Override
   public Map<String, Double> getCompositionOnDate(String date) {
+    String day = MarketDates.parse(date).toString();
     Map<String, Double> composition = new HashMap<>();
-    for (String symbol : transactionHistory.keySet()) {
-      double cumulativeQuantity = 0;
-      for (Map.Entry<String, Double> entry : transactionHistory.get(symbol).entrySet()) {
-        if (entry.getKey().compareTo(date) <= 0) {
-          cumulativeQuantity += entry.getValue();
-        } else {
-          break;
-        }
-      }
-      if (cumulativeQuantity > 0) {
-        composition.put(symbol, cumulativeQuantity);
+    for (Map.Entry<String, TreeMap<String, Double>> entry : transactionHistory.entrySet()) {
+      double shares = sharesOn(entry.getValue(), day);
+      if (shares > EPSILON) {
+        composition.put(entry.getKey(), shares);
       }
     }
     return composition;
   }
 
   /**
-   * Saves the portfolio to an XML file.
+   * Returns the date of the most recent transaction in a stock.
    *
-   * @param file the file to which the portfolio should be saved
-   * @throws IOException if there is an error during the saving process
+   * @param symbol the stock symbol
+   * @return the date, or null if the stock was never traded in this portfolio
    */
   @Override
-  public void saveToFile(File file) throws IOException {
-    try {
-      DocumentBuilderFactory dbFactory = DocumentBuilderFactory.newInstance();
-      DocumentBuilder dBuilder = dbFactory.newDocumentBuilder();
-      Document doc = dBuilder.newDocument();
-
-      Element rootElement = doc.createElement("Portfolio");
-      rootElement.setAttribute("name", name);
-      doc.appendChild(rootElement);
-
-      for (Map.Entry<String, Double> entry : stocks.entrySet()) {
-        String symbol = entry.getKey();
-        double quantity = entry.getValue();
-        String date = transactionHistory.get(symbol).lastEntry().getKey();
-
-        Element stockElement = doc.createElement("Stock");
-        stockElement.setAttribute("symbol", symbol);
-        stockElement.setAttribute("quantity", String.valueOf(quantity));
-        stockElement.setAttribute("date", date);
-        rootElement.appendChild(stockElement);
-      }
-
-      TransformerFactory transformerFactory = TransformerFactory.newInstance();
-      Transformer transformer = transformerFactory.newTransformer();
-      transformer.setOutputProperty(OutputKeys.INDENT, "yes");
-      DOMSource source = new DOMSource(doc);
-      StreamResult result = new StreamResult(file);
-      transformer.transform(source, result);
-
-    } catch (ParserConfigurationException | javax.xml.transform.TransformerException e) {
-      throw new IOException("Error saving portfolio to file", e);
-    }
+  public String getTransactionDate(String symbol) {
+    TreeMap<String, Double> history = transactionHistory.get(normalizeSymbol(symbol));
+    return history == null || history.isEmpty() ? null : history.lastKey();
   }
 
   /**
-   * Loads the portfolio from an XML file.
+   * Returns the full transaction history: symbol to (date to net shares that day).
    *
-   * @param file the file from which the portfolio should be loaded
-   * @throws IOException if there is an error during the loading process
+   * @return a read-only copy of the history
    */
-  @Override
-  public void loadFromFile(File file) throws IOException {
-    try {
-      DocumentBuilderFactory dbFactory = DocumentBuilderFactory.newInstance();
-      DocumentBuilder dBuilder = dbFactory.newDocumentBuilder();
-      Document doc = dBuilder.parse(file);
-      doc.getDocumentElement().normalize();
-
-      name = doc.getDocumentElement().getAttribute("name");
-
-      NodeList stockNodes = doc.getElementsByTagName("Stock");
-      for (int i = 0; i < stockNodes.getLength(); i++) {
-        Element stockElement = (Element) stockNodes.item(i);
-        String symbol = stockElement.getAttribute("symbol");
-        double quantity = Double.parseDouble(stockElement.getAttribute("quantity"));
-        String date = stockElement.getAttribute("date");
-        stocks.put(symbol, quantity);
-        transactionHistory.computeIfAbsent(symbol, k -> new TreeMap<>()).put(date, quantity);
-      }
-
-    } catch (Exception e) {
-      throw new IOException("Error loading portfolio from file", e);
-    }
+  public Map<String, Map<String, Double>> getTransactionHistory() {
+    Map<String, Map<String, Double>> copy = new TreeMap<>();
+    transactionHistory.forEach((sym, h) -> copy.put(sym,
+            Collections.unmodifiableMap(new TreeMap<>(h))));
+    return Collections.unmodifiableMap(copy);
   }
 
-  /**
-   * Clears all stocks and transaction history from the portfolio.
-   */
   @Override
   public void clearPortfolio() {
     stocks.clear();
@@ -229,51 +202,118 @@ public class Portfolio implements IPortfolio {
   }
 
   /**
-   * Returns the most recent transaction date for a given stock symbol.
+   * Writes this portfolio, with its full transaction history, as an XML element.
    *
-   * @param symbol the stock symbol
-   * @return the most recent transaction date
+   * @param doc the document to create the element in
+   * @return a {@code <Portfolio>} element
    */
-  @Override
-  public String getTransactionDate(String symbol) {
-    validateStockSymbol(symbol);
-    return transactionHistory.containsKey(symbol) ? transactionHistory.get(symbol).lastEntry()
-            .getKey() : null;
+  public Element toXml(Document doc) {
+    Element root = doc.createElement("Portfolio");
+    root.setAttribute("name", name);
+    for (Map.Entry<String, TreeMap<String, Double>> entry
+            : new TreeMap<>(transactionHistory).entrySet()) {
+      for (Map.Entry<String, Double> tx : entry.getValue().entrySet()) {
+        Element el = doc.createElement("Transaction");
+        el.setAttribute("symbol", entry.getKey());
+        el.setAttribute("date", tx.getKey());
+        el.setAttribute("quantity", String.valueOf(tx.getValue()));
+        root.appendChild(el);
+      }
+    }
+    return root;
   }
 
   /**
-   * Returns the portfolio values over time between two dates.
+   * Replaces this portfolio's contents with those of a {@code <Portfolio>} element.
+   * Files from older versions, which only stored {@code <Stock>} totals, are also read.
    *
-   * @param startDate               the start date in the format "yyyy-MM-dd"
-   * @param endDate                 the end date in the format "yyyy-MM-dd"
-   * @param alphaVantageControllerImpl the AlphaVantage controller to fetch stock data
-   * @return a map of dates to portfolio values
+   * @param root the portfolio element
    */
-  public Map<String, Double> getPortfolioValuesOverTime(String startDate,
-                                                        String endDate,
-                                                        AlphaVantageControllerImpl
-                                                                alphaVantageControllerImpl) {
-    Map<String, Double> values = new HashMap<>();
-    LocalDate start = LocalDate.parse(startDate);
-    LocalDate end = LocalDate.parse(endDate);
-    DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+  public void loadXml(Element root) {
+    clearPortfolio();
+    if (root.hasAttribute("name")) {
+      name = root.getAttribute("name");
+    }
+    NodeList txs = root.getElementsByTagName("Transaction");
+    String tag = txs.getLength() > 0 ? "Transaction" : "Stock";
+    NodeList nodes = root.getElementsByTagName(tag);
+    for (int i = 0; i < nodes.getLength(); i++) {
+      Element el = (Element) nodes.item(i);
+      String sym = normalizeSymbol(el.getAttribute("symbol"));
+      String day = MarketDates.parse(el.getAttribute("date")).toString();
+      record(sym, day, Double.parseDouble(el.getAttribute("quantity")));
+    }
+  }
 
-    for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(1)) {
-      String dateString = date.format(formatter);
+  @Override
+  public void saveToFile(File file) throws IOException {
+    try {
+      Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
+      doc.appendChild(toXml(doc));
+      writeXml(doc, file);
+    } catch (Exception e) {
+      throw new IOException("Error saving portfolio to " + file, e);
+    }
+  }
+
+  @Override
+  public void loadFromFile(File file) throws IOException {
+    try {
+      Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file);
+      doc.getDocumentElement().normalize();
+      loadXml(doc.getDocumentElement());
+    } catch (Exception e) {
+      throw new IOException("Error loading portfolio from " + file, e);
+    }
+  }
+
+  /**
+   * Writes an XML document to a file, creating parent folders if needed.
+   *
+   * @param doc  the document
+   * @param file the destination
+   * @throws Exception if writing fails
+   */
+  public static void writeXml(Document doc, File file) throws Exception {
+    File parent = file.getAbsoluteFile().getParentFile();
+    if (parent != null && !parent.exists() && !parent.mkdirs()) {
+      throw new IOException("Could not create folder " + parent);
+    }
+    Transformer transformer = TransformerFactory.newInstance().newTransformer();
+    transformer.setOutputProperty(OutputKeys.INDENT, "yes");
+    transformer.transform(new DOMSource(doc), new StreamResult(file));
+  }
+
+  /**
+   * Calculates the portfolio's value on each calendar day in a range. On weekends and holidays
+   * the most recent closing price is used.
+   *
+   * @param startDate          the first day (YYYY-MM-DD)
+   * @param endDate            the last day (YYYY-MM-DD)
+   * @param marketData         source of daily stock prices
+   * @return date to total value
+   * @throws IllegalArgumentException if a date is malformed or the start is after the end
+   */
+  @Override
+  public Map<String, Double> getPortfolioValuesOverTime(String startDate, String endDate,
+                                                        IAlphaVantageController marketData) {
+    LocalDate start = MarketDates.parse(startDate);
+    LocalDate end = MarketDates.parse(endDate);
+    if (start.isAfter(end)) {
+      throw new IllegalArgumentException("Start date must not be after end date.");
+    }
+    Map<String, List<Stock>> prices = new HashMap<>();
+    for (String symbol : transactionHistory.keySet()) {
+      prices.put(symbol, marketData.fetchStockData(symbol));
+    }
+    Map<String, Double> values = new TreeMap<>();
+    for (LocalDate day = start; !day.isAfter(end); day = day.plusDays(1)) {
       double value = 0.0;
-      Map<String, Double> composition = getCompositionOnDate(dateString);
-      for (Map.Entry<String, Double> entry : composition.entrySet()) {
-        String symbol = entry.getKey();
-        double quantity = entry.getValue();
-        List<Stock> stockData = alphaVantageControllerImpl.fetchStockData(symbol);
-        for (Stock stock : stockData) {
-          if (stock.getTimestamp().equals(dateString)) {
-            value += stock.getClose() * quantity;
-            break;
-          }
-        }
+      for (Map.Entry<String, Double> holding : getCompositionOnDate(day.toString()).entrySet()) {
+        value += MarketDates.closeOnOrBefore(prices.get(holding.getKey()), day).orElse(0.0)
+                * holding.getValue();
       }
-      values.put(dateString, value);
+      values.put(day.toString(), value);
     }
     return values;
   }

@@ -1,6 +1,8 @@
 package model;
 
+import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import controller.commands.IAlphaVantageController;
@@ -14,8 +16,8 @@ import controller.commands.IPortfolioController;
  */
 public class PortfolioRebalancer {
 
-  private IPortfolioController portfolioController;
-  private IAlphaVantageController alphaVantageController;
+  private final IPortfolioController portfolioController;
+  private final IAlphaVantageController alphaVantageController;
 
   /**
    * Constructs a PortfolioRebalancer with the specified portfolio and AlphaVantage controllers.
@@ -34,56 +36,76 @@ public class PortfolioRebalancer {
   }
 
   /**
-   * Rebalances the specified portfolio based on the target weights for each stock
-   * as of the specified date.
+   * Rebalances a portfolio so each stock's share of the total value matches its target weight,
+   * using closing prices on the given date (or the last trading day before it). Sells are
+   * made before buys.
    *
-   * @param portfolio the portfolio to be rebalanced
-   * @param targetWeights a map containing the target weights for each stock
-   * @param date the date on which the rebalancing should be calculated
+   * @param portfolio     the portfolio to rebalance
+   * @param targetWeights symbol to target weight; weights are fractions that must add up to 1
+   *                      and must include every stock the portfolio holds on that date
+   * @param date          the rebalancing date (YYYY-MM-DD)
+   * @throws IllegalArgumentException if the weights are invalid or a price is unavailable
    */
   public void rebalancePortfolio(Portfolio portfolio, Map<String, Double> targetWeights,
                                  String date) {
-    Map<String, Double> currentStocks = portfolio.getStocks();
-    double totalValue = portfolioController.calculatePortfolioValue(portfolio, date);
+    LocalDate day = MarketDates.parse(date);
+    Map<String, Double> holdings = portfolio.getCompositionOnDate(date);
 
-    Map<String, Double> currentValues = new HashMap<>();
-    for (String stockSymbol : currentStocks.keySet()) {
-      double stockPrice = this.alphaVantageController.fetchStockData(stockSymbol).stream()
-              .filter(stock -> stock.getTimestamp().equals(date))
-              .findFirst()
-              .map(Stock::getClose)
-              .orElse(0.0);
-      double stockValue = stockPrice * currentStocks.get(stockSymbol);
-      currentValues.put(stockSymbol, stockValue);
+    Map<String, Double> weights = new HashMap<>();
+    double weightSum = 0.0;
+    for (Map.Entry<String, Double> entry : targetWeights.entrySet()) {
+      double w = entry.getValue() == null ? Double.NaN : entry.getValue();
+      if (!(w >= 0)) {
+        throw new IllegalArgumentException("Weight for " + entry.getKey()
+                + " must be zero or positive.");
+      }
+      weights.put(Portfolio.normalizeSymbol(entry.getKey()), w);
+      weightSum += w;
     }
-
-    Map<String, Double> targetValues = new HashMap<>();
-    for (String stockSymbol : targetWeights.keySet()) {
-      double targetValue = totalValue * targetWeights.get(stockSymbol);
-      targetValues.put(stockSymbol, targetValue);
+    if (Math.abs(weightSum - 1.0) > 0.01) {
+      throw new IllegalArgumentException("Target weights must add up to 100%.");
     }
-
-    Map<String, Double> differences = new HashMap<>();
-    for (String stockSymbol : currentValues.keySet()) {
-      double difference = targetValues.get(stockSymbol) - currentValues.get(stockSymbol);
-      differences.put(stockSymbol, difference);
-    }
-
-    for (String stockSymbol : differences.keySet()) {
-      double difference = differences.get(stockSymbol);
-      double stockPrice = this.alphaVantageController.fetchStockData(stockSymbol).stream()
-              .filter(stock -> stock.getTimestamp().equals(date))
-              .findFirst()
-              .map(Stock::getClose)
-              .orElse(0.0);
-      double shares = difference / stockPrice;
-      shares = Math.round(shares * 10000.0) / 10000.0;
-
-      if (shares > 0) {
-        portfolioController.addStockToPortfolio(portfolio, stockSymbol, shares, date);
-      } else if (shares < 0) {
-        portfolioController.removeStockFromPortfolio(portfolio, stockSymbol, -shares, date);
+    for (String held : holdings.keySet()) {
+      if (!weights.containsKey(held)) {
+        throw new IllegalArgumentException("Missing target weight for " + held + ".");
       }
     }
+
+    Map<String, Double> prices = new HashMap<>();
+    double totalValue = 0.0;
+    for (String symbol : weights.keySet()) {
+      double price = MarketDates.closeOnOrBefore(
+              alphaVantageController.fetchStockData(symbol), day).orElse(0.0);
+      if (price <= 0) {
+        throw new IllegalArgumentException("No price data for " + symbol + " on " + date + ".");
+      }
+      prices.put(symbol, price);
+      totalValue += price * holdings.getOrDefault(symbol, 0.0);
+    }
+    if (totalValue <= 0) {
+      throw new IllegalArgumentException("The portfolio has no value on " + date
+              + " to rebalance.");
+    }
+
+    Map<String, Double> shareChanges = new LinkedHashMap<>();
+    for (Map.Entry<String, Double> entry : weights.entrySet()) {
+      String symbol = entry.getKey();
+      double targetShares = totalValue * entry.getValue() / prices.get(symbol);
+      double change = Math.round((targetShares - holdings.getOrDefault(symbol, 0.0)) * 10000.0)
+              / 10000.0;
+      if (change != 0) {
+        shareChanges.put(symbol, change);
+      }
+    }
+    shareChanges.forEach((symbol, change) -> {
+      if (change < 0) {
+        portfolioController.removeStockFromPortfolio(portfolio, symbol, -change, date);
+      }
+    });
+    shareChanges.forEach((symbol, change) -> {
+      if (change > 0) {
+        portfolioController.addStockToPortfolio(portfolio, symbol, change, date);
+      }
+    });
   }
 }

@@ -1,27 +1,32 @@
 package controller.commands;
 
 import java.io.BufferedReader;
-import java.io.BufferedWriter;
+import java.io.File;
 import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Paths;
-import java.nio.file.attribute.BasicFileAttributes;
-import java.nio.file.attribute.FileTime;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
 import java.util.concurrent.TimeUnit;
 
+import model.MarketDates;
+import model.Portfolio;
 import model.Stock;
 
 /**
- * This class shows how to fetch and store data from the Alpha Vantage API.
- * It stores data in a CSV file and reads from it when needed, therefore minimizing API calls.
+ * Fetches daily stock prices from the Alpha Vantage API and caches each symbol's data in a
+ * CSV file for a day, so repeated lookups don't use up the API's rate limit.
+ *
+ * <p>If the API returns an error (for example, the rate limit was reached), nothing is written
+ * to the cache, and any older cached data for that symbol is used instead.
  */
 public class AlphaVantageControllerImpl implements IAlphaVantageController {
 
@@ -30,13 +35,47 @@ public class AlphaVantageControllerImpl implements IAlphaVantageController {
    * A free key can be requested at https://www.alphavantage.co/support/#api-key.
    */
   public static final String API_KEY_ENV = "ALPHAVANTAGE_API_KEY";
-  private static final String API_KEY = resolveApiKey();
-  private IAlphaVantageController alphaVantageController;
+
+  /** Downloads the raw CSV text for a symbol. Replaceable in tests. */
+  @FunctionalInterface
+  public interface CsvDownloader {
+    /**
+     * Downloads daily price data for a symbol.
+     *
+     * @param symbol the stock symbol
+     * @return the response body
+     * @throws IOException on network failure
+     */
+    String download(String symbol) throws IOException;
+  }
+
+  private final File cacheDir;
+  private final CsvDownloader downloader;
+
+  /** Creates a controller that caches data in the current folder and calls the real API. */
+  public AlphaVantageControllerImpl() {
+    this(new File("."), AlphaVantageControllerImpl::downloadFromApi);
+  }
+
+  /**
+   * Creates a controller with a specific cache folder and download function.
+   *
+   * @param cacheDir   folder for the data_SYMBOL.csv cache files
+   * @param downloader function that downloads CSV text for a symbol
+   */
+  public AlphaVantageControllerImpl(File cacheDir, CsvDownloader downloader) {
+    if (cacheDir == null || downloader == null) {
+      throw new IllegalArgumentException("Cache folder and downloader are required.");
+    }
+    this.cacheDir = cacheDir;
+    this.downloader = downloader;
+  }
 
   /**
    * Reads the API key from the {@value #API_KEY_ENV} environment variable, or from the
-   * {@code alphavantage.apikey} system property. Falls back to Alpha Vantage's public
-   * "demo" key, which only returns data for a few symbols such as IBM.
+   * {@code alphavantage.apikey} system property. Without a key, requests are sent with
+   * Alpha Vantage's "demo" key, which the API rejects for these requests, so only
+   * previously cached data is available.
    *
    * @return the API key to use for requests
    */
@@ -46,16 +85,30 @@ public class AlphaVantageControllerImpl implements IAlphaVantageController {
       key = System.getProperty("alphavantage.apikey");
     }
     if (key == null || key.isBlank()) {
-      System.err.println("Warning: " + API_KEY_ENV + " is not set; using the Alpha Vantage "
-              + "\"demo\" key, which only works for a few symbols (e.g. IBM).");
+      System.err.println("Warning: " + API_KEY_ENV + " is not set, so new price data can't be "
+              + "downloaded. Get a free key at https://www.alphavantage.co/support/#api-key");
       return "demo";
     }
     return key.trim();
   }
 
+  private static String downloadFromApi(String symbol) throws IOException {
+    String url = "https://www.alphavantage.co/query?function=TIME_SERIES_DAILY"
+            + "&datatype=csv&symbol=" + URLEncoder.encode(symbol, StandardCharsets.UTF_8)
+            + "&apikey=" + URLEncoder.encode(resolveApiKey(), StandardCharsets.UTF_8);
+    HttpURLConnection conn = (HttpURLConnection) URI.create(url).toURL().openConnection();
+    conn.setRequestMethod("GET");
+    conn.setConnectTimeout(10_000);
+    conn.setReadTimeout(30_000);
+    try (InputStream in = conn.getInputStream()) {
+      return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    } finally {
+      conn.disconnect();
+    }
+  }
+
   /**
-   * Executes the whole program, taking the stock symbol as input and creating a new CSV file
-   * based on the symbol if needed.
+   * Fetches data for a symbol from the user and prints it. Kept as a small manual check.
    *
    * @param args the command line arguments
    */
@@ -63,139 +116,147 @@ public class AlphaVantageControllerImpl implements IAlphaVantageController {
     AlphaVantageControllerImpl demo = new AlphaVantageControllerImpl();
     Scanner scanner = new Scanner(System.in);
     System.out.print("Enter the stock symbol: ");
-    String symbol = scanner.nextLine();
-    String csvFilePath = "data_" + symbol + ".csv";
+    String symbol = Portfolio.normalizeSymbol(scanner.nextLine());
+    demo.fetchStockData(symbol);
+    demo.readDataFromCSV(demo.cacheFile(symbol).getPath());
+  }
 
-    try {
-      if (!demo.isDataUpToDate(csvFilePath)) {
-        demo.fetchAndStoreData(symbol, csvFilePath);
-      }
-      demo.readDataFromCSV(csvFilePath);
-    } catch (IOException e) {
-      e.printStackTrace();
-    }
+  private File cacheFile(String symbol) {
+    return new File(cacheDir, "data_" + symbol + ".csv");
   }
 
   /**
-   * Checks whether the data in the CSV file is up-to-date.
+   * Checks whether a cache file exists and is less than a day old.
    *
-   * @param csvFilePath the path to the CSV file where data is stored
-   * @return true if the file is up-to-date, false otherwise
+   * @param csvFilePath the path to the CSV file
+   * @return true if the file is fresh
    */
   @Override
   public boolean isDataUpToDate(String csvFilePath) {
-    try {
-      BasicFileAttributes attrs = Files.readAttributes(Paths.get(csvFilePath),
-              BasicFileAttributes.class);
-      FileTime fileTime = attrs.lastModifiedTime();
-      long currentTime = System.currentTimeMillis();
-      long fileTimeMillis = fileTime.toMillis();
-      long diffInMillis = currentTime - fileTimeMillis;
-      long diffInDays = TimeUnit.DAYS.convert(diffInMillis, TimeUnit.MILLISECONDS);
-      return diffInDays < 1; // Check if the file is less than a day old
-    } catch (IOException e) {
+    File file = new File(csvFilePath);
+    if (!file.isFile()) {
       return false;
     }
+    long ageMillis = System.currentTimeMillis() - file.lastModified();
+    return TimeUnit.MILLISECONDS.toDays(ageMillis) < 1;
   }
 
   /**
-   * Fetches and stores stock data from the Alpha Vantage API.
+   * Downloads data for a symbol and writes it to a file. The file is only replaced if the
+   * response is real CSV price data.
    *
    * @param symbol      the stock symbol
-   * @param csvFilePath the path to the CSV file where data is stored
-   * @throws IOException if an I/O error occurs
+   * @param csvFilePath where to write the data
+   * @throws IOException if the download fails or the API returned an error message
    */
   @Override
   public void fetchAndStoreData(String symbol, String csvFilePath) throws IOException {
-    String urlString = String.format("https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=%s&apikey=%s&datatype=csv", symbol, API_KEY);
-    URL url = new URL(urlString);
-    HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-    conn.setRequestMethod("GET");
-
-    BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-    BufferedWriter bw = new BufferedWriter(new FileWriter(csvFilePath));
-
-    String line;
-    while ((line = br.readLine()) != null) {
-      bw.write(line);
-      bw.newLine();
+    String sym = Portfolio.normalizeSymbol(symbol);
+    if (csvFilePath == null || csvFilePath.isBlank()) {
+      throw new IOException("File path cannot be empty");
     }
-
-    br.close();
-    bw.close();
+    String body = downloader.download(sym);
+    if (body == null || !body.stripLeading().startsWith("timestamp")) {
+      String detail = body == null ? "empty response" : body.strip();
+      if (detail.length() > 200) {
+        detail = detail.substring(0, 200) + "...";
+      }
+      throw new IOException("Alpha Vantage returned no price data for " + sym + ": " + detail);
+    }
+    Path target = new File(csvFilePath).getAbsoluteFile().toPath();
+    Files.createDirectories(target.getParent());
+    Path tmp = Files.createTempFile(target.getParent(), "data_", ".tmp");
+    try {
+      Files.writeString(tmp, body, StandardCharsets.UTF_8);
+      Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+    } finally {
+      Files.deleteIfExists(tmp);
+    }
   }
 
   /**
-   * Fetches stock data for a given symbol from the CSV file or API if the data is not up-to-date.
+   * Returns daily price data for a symbol, downloading it if the cache is missing or more than
+   * a day old. If the download fails, older cached data is used when available.
    *
    * @param symbol the stock symbol
-   * @return a list of Stock objects containing the fetched data
+   * @return the daily data, newest first as returned by the API; empty if none is available
+   * @throws IllegalArgumentException if the symbol is not a valid ticker format
    */
   @Override
   public List<Stock> fetchStockData(String symbol) {
-    String csvFilePath = "data_" + symbol + ".csv";
-    List<Stock> stockData = new ArrayList<>();
-    try {
-      if (!isDataUpToDate(csvFilePath)) {
-        fetchAndStoreData(symbol, csvFilePath);
+    String sym = Portfolio.normalizeSymbol(symbol);
+    File file = cacheFile(sym);
+    if (!isDataUpToDate(file.getPath())) {
+      try {
+        fetchAndStoreData(sym, file.getPath());
+      } catch (IOException e) {
+        System.err.println(e.getMessage()
+                + (file.isFile() ? " Using older cached data." : ""));
       }
-      try (BufferedReader br = new BufferedReader(new FileReader(csvFilePath))) {
-        String line;
-        while ((line = br.readLine()) != null) {
-          if (line.startsWith("timestamp")) {
-            continue;
-          }
-          String[] fields = line.split(",");
+    }
+    return file.isFile() ? parseCsv(sym, file) : new ArrayList<>();
+  }
+
+  private static List<Stock> parseCsv(String symbol, File file) {
+    List<Stock> stockData = new ArrayList<>();
+    try (BufferedReader br = new BufferedReader(new FileReader(file, StandardCharsets.UTF_8))) {
+      String line;
+      while ((line = br.readLine()) != null) {
+        String[] f = line.trim().split(",");
+        if (f.length < 6 || !MarketDates.isValid(f[0])) {
+          continue; // header or malformed line
+        }
+        try {
           Stock stock = new Stock();
           stock.setSymbol(symbol);
-          stock.setTimestamp(fields[0]);
-          stock.setOpen(Double.parseDouble(fields[1]));
-          stock.setHigh(Double.parseDouble(fields[2]));
-          stock.setLow(Double.parseDouble(fields[3]));
-          stock.setClose(Double.parseDouble(fields[4]));
-          stock.setVolume(Integer.parseInt(fields[5]));
+          stock.setTimestamp(f[0]);
+          stock.setOpen(Double.parseDouble(f[1]));
+          stock.setHigh(Double.parseDouble(f[2]));
+          stock.setLow(Double.parseDouble(f[3]));
+          stock.setClose(Double.parseDouble(f[4]));
+          stock.setVolume(Long.parseLong(f[5]));
           stockData.add(stock);
+        } catch (IllegalArgumentException e) {
+          // skip a malformed row rather than discarding the whole file
         }
       }
     } catch (IOException e) {
-      e.printStackTrace();
+      System.err.println("Could not read " + file + ": " + e.getMessage());
     }
     return stockData;
   }
 
   /**
-   * Reads and prints data from the CSV file.
+   * Prints the contents of a CSV file.
    *
    * @param csvFilePath the path to the CSV file
    */
   @Override
   public void readDataFromCSV(String csvFilePath) {
-    try (BufferedReader br = new BufferedReader(new FileReader(csvFilePath))) {
+    try (BufferedReader br = new BufferedReader(new FileReader(csvFilePath,
+            StandardCharsets.UTF_8))) {
       String line;
       while ((line = br.readLine()) != null) {
         System.out.println(line);
       }
     } catch (IOException e) {
-      e.printStackTrace();
+      System.err.println("Could not read " + csvFilePath + ": " + e.getMessage());
     }
   }
 
   /**
-   * Fetches the stock price for a given stock symbol on a specified date.
+   * Returns the closing price of a stock on a specific trading day.
    *
-   * @param stockSymbol the stock symbol to fetch the price for
-   * @param date the date to fetch the stock price
-   * @return the closing stock price on the specified date
-   * @throws IllegalArgumentException if no stock price is available for the given date
+   * @param stockSymbol the stock symbol
+   * @param date        the date (YYYY-MM-DD)
+   * @return the closing price
+   * @throws IllegalArgumentException if the date is malformed or has no price data
    */
   @Override
   public double getStockPrice(String stockSymbol, String date) {
-    List<Stock> stocks = alphaVantageController.fetchStockData(stockSymbol);
-    for (Stock stock : stocks) {
-      if (stock.getTimestamp().equals(date)) {
-        return stock.getClose();
-      }
-    }
-    throw new IllegalArgumentException("No stock price available for the given date");
+    return MarketDates.onDate(fetchStockData(stockSymbol), MarketDates.parse(date))
+            .map(Stock::getClose)
+            .orElseThrow(() -> new IllegalArgumentException(
+                    "No price for " + stockSymbol + " on " + date + "."));
   }
 }

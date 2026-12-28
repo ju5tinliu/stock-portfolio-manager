@@ -4,7 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.Map;
 
-import controller.commands.AlphaVantageControllerImpl;
+import controller.commands.IAlphaVantageController;
 
 /**
  * This interface defines the methods required for managing a portfolio of stocks.
@@ -62,8 +62,7 @@ public interface IPortfolio {
 
   String getTransactionDate(String symbol);
 
-  Map<String, Double> getPortfolioValuesOverTime(String startDate,
-                                                 String endDate, AlphaVantageControllerImpl
-                                                         alphaVantageControllerImpl);
+  Map<String, Double> getPortfolioValuesOverTime(String startDate, String endDate,
+                                                 IAlphaVantageController marketData);
 
 }
