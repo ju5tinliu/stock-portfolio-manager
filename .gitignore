@@ -1,0 +1,19 @@
+# Build output
+out/
+target/
+*.class
+*.jar
+
+# IntelliJ IDEA
+.idea/
+*.iml
+
+# macOS
+.DS_Store
+
+# Local secrets
+.env
+
+# Runtime data created by the app (cached prices and saved portfolios)
+data_*.csv
+portfolios/
