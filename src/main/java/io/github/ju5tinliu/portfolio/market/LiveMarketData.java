@@ -3,6 +3,7 @@ package io.github.ju5tinliu.portfolio.market;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Everything the app needs for live market data: cached quotes, the symbol list, and counts of
@@ -70,6 +71,12 @@ public class LiveMarketData {
   public List<SymbolDirectory.Listing> searchSymbols(String query, int limit)
           throws IOException {
     return symbols.search(query, limit);
+  }
+
+  /** Looks up a listed symbol's company name and type. */
+  public Optional<SymbolDirectory.Listing> findSymbol(String symbol)
+      throws IOException {
+    return symbols.find(symbol);
   }
 
   public int symbolCount() throws IOException {

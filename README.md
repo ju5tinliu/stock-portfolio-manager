@@ -5,10 +5,11 @@
 
 A Java desktop application for paper trading and portfolio analysis. It uses live quotes from
 [Finnhub](https://finnhub.io/) and daily price history from [Alpha Vantage](https://www.alphavantage.co/).
-It can be used from a Swing desktop window or from the console. Both share the same
-controller.
+It can be used from a clean, modern Swing desktop window or from the console.
 
-![Stock Portfolio Manager window](docs/screenshot.png)
+![Account page with the value chart, holdings and recent orders](docs/screenshot.png)
+
+![Stock page with key statistics, your position and the order ticket](docs/stock-page.png)
 
 ## Highlights
 
@@ -19,10 +20,29 @@ controller.
 - **79.7% fewer API calls:** a thread-safe quote cache with call counting, plus a rate limiter
   that keeps the app inside Finnhub's 60-calls-a-minute limit.
 - **Every US-listed ticker:** search about 31,000 securities by ticker or company name.
-- **Well tested:** 236 JUnit and Mockito tests, 92% line coverage enforced by JaCoCo, and a
+- **Polished desktop app:** an account page with a scrubbable value chart, stock pages with an
+  order ticket, sparklines, and search as you type.
+- **Well tested:** 262 JUnit and Mockito tests, 91% line coverage enforced by JaCoCo, and a
   Dockerized GitHub Actions pipeline.
 
 ## Features
+
+### Desktop app
+- **Account page:** total value, today's change, and a value chart for 1D, 1W, 1M, 1Y or all
+  time. Move the mouse over the chart to see the value at any point.
+- **Stocks list:** each holding with a sparkline of its recent prices and a green or red price
+  tag.
+- **Stock pages:** the live price with a chart against the previous close, key statistics, your
+  position and returns.
+- **Order ticket:** buy or sell with market, limit or stop-loss orders. It shows the estimated
+  cost and checks buying power and shares before you review and submit the order.
+- **Recent activity:** your orders, newest first, with a Cancel link on pending ones.
+- **Search:** type a ticker or company name to see matching stocks.
+- **Tools menu:** portfolio analysis, rebalancing, moving averages and the API stats screen.
+
+Prices refresh every 5 seconds. Finnhub's free plan has no intraday history, so charts fill in
+from the quotes the app fetches while it runs, and the account's value history is saved between
+runs.
 
 ### Paper trading
 - A simulated account that starts with $100,000. It is saved between runs.
@@ -49,11 +69,14 @@ controller.
 ```mermaid
 flowchart LR
   subgraph UI
-    GUI[Swing window<br/>AppPanel, OrdersPanel]
+    GUI[Swing window<br/>HomeView, StockView, TradeTicket]
     CLI[Console<br/>ConsoleView]
   end
-  GUI --> MC[MainController<br/>menu logic shared by both]
+  GUI --> DC[DashboardController<br/>account value, charts, orders]
+  GUI -->|Tools menu| MC[MainController<br/>menu logic shared by both]
   CLI --> MC
+  DC --> OE
+  DC --> QC
   MC --> PC[Portfolio and stock controllers]
   MC --> OE[OrderEngine]
   PC --> AV[Alpha Vantage client<br/>daily prices, CSV cache]
@@ -68,11 +91,11 @@ flowchart LR
 | Package | Responsibility |
 |---|---|
 | `app` | Entry point: opens the window, or the console with `-text` |
-| `controller` | Menu logic shared by both interfaces, plus the portfolio, stock and Alpha Vantage controllers |
+| `controller` | Menu logic shared by both interfaces, the desktop dashboard, and the portfolio, stock and Alpha Vantage controllers |
 | `model` | Stocks, portfolios with their trade history, and rebalancing |
-| `market` | Finnhub client, rate limiter, quote cache, symbol directory, and a small JSON reader |
-| `trading` | Paper account, orders, order engine, background order service, latency tracking, and XML storage |
-| `view` | Console view, dialog-based view, and the Swing panels |
+| `market` | Finnhub client, rate limiter, quote cache, symbol directory, price history, and a small JSON reader |
+| `trading` | Paper account, orders, order engine, background order service, account valuation, value history, latency tracking, and XML storage |
+| `view` | Console view, dialog-based view, and the Swing pages: top bar, account page, stock page, order ticket and chart |
 
 ### Design notes
 - **Thread safety:** the order engine is used by the window and the background service at the
@@ -123,6 +146,7 @@ Data is stored in the folder you run the app from:
 
 - `portfolios/`: your portfolios
 - `trading/paper-account.xml`: the paper account. Delete it to reset the account.
+- `trading/equity-history.csv`: the account's value over time, used by the chart
 - `data_<SYMBOL>.csv`: cached price history
 - `symbols_US.tsv`: the cached symbol list
 
@@ -171,7 +195,8 @@ mvn verify    # runs the tests, writes target/site/jacoco/index.html, and fails 
 - The quote cache tests cover expiry, failures, 8 threads asking for the same stock at once (one
   API call), and a simulated polling workload: 20 tickers checked every second for a minute,
   where 240 of 1,200 requests reach the API.
-- The Swing panels are built without being shown, so the GUI tests also run on build servers that
+- The Swing pages are built and painted without being shown, so the GUI tests (chart scrubbing,
+  the order ticket's review step, search results, cancel links) also run on build servers that
   have no display.
 
 ## Continuous integration

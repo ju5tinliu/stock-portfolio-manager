@@ -277,6 +277,11 @@ public class OrderEngine {
     return account.getCash() - reserved;
   }
 
+  /** Returns the shares of a stock not set aside for open sell orders. */
+  public synchronized double availableShares(String symbol) {
+    return account.sharesOf(symbol) - reservedShares(symbol);
+  }
+
   private double reservedShares(String symbol) {
     double reserved = 0;
     for (Order o : orders.values()) {
