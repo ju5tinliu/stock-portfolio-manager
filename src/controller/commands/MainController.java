@@ -1,272 +1,80 @@
 package controller.commands;
 
+import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Scanner;
+import java.util.NoSuchElementException;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
-import controller.commands.AlphaVantageControllerImpl;
-import controller.commands.IPortfolioController;
-import controller.commands.IStockController;
-import controller.commands.PortfolioControllerImpl;
-import controller.commands.StockControllerImpl;
 import model.Portfolio;
 import model.PortfolioRebalancer;
-import model.Stock;
 import view.ConsoleView;
 import view.IConsoleView;
 
 /**
- * This class provides the main part of the application where it manages
- * the user interactions through the console view and delegates tasks to the
- * appropriate controllers.
+ * Text-based interface: shows the menu, reads the user's choices and inputs, and calls the
+ * stock and portfolio controllers.
  */
 public class MainController {
 
   private static final String PORTFOLIOS_DIRECTORY = "portfolios";
 
+  private final IConsoleView view;
+  private final IStockController stockController;
+  private final IPortfolioController portfolioController;
+  private final IAlphaVantageController marketData;
+  private final File portfoliosDir;
+
   /**
-   * The main method that initializes the controllers, views, and starts the
-   * console-based user interaction loop.
+   * Creates the console controller.
+   *
+   * @param view                the console view used for all input and output
+   * @param stockController     stock calculations
+   * @param portfolioController portfolio management
+   * @param marketData          source of daily stock prices
+   * @param portfoliosDir       folder where portfolios are saved
+   */
+  public MainController(IConsoleView view, IStockController stockController,
+                        IPortfolioController portfolioController,
+                        IAlphaVantageController marketData, File portfoliosDir) {
+    this.view = view;
+    this.stockController = stockController;
+    this.portfolioController = portfolioController;
+    this.marketData = marketData;
+    this.portfoliosDir = portfoliosDir;
+  }
+
+  /**
+   * Runs the text-based interface with live market data.
    *
    * @param args the command line arguments
    */
   public static void main(String[] args) {
-    ConsoleView view = new ConsoleView();
-    StockControllerImpl stockControllerImpl = new StockControllerImpl();
-    PortfolioControllerImpl portfolioControllerImpl = new PortfolioControllerImpl();
-    AlphaVantageControllerImpl alphaVantageControllerImpl = new AlphaVantageControllerImpl();
-    List<Stock> stockData = new ArrayList<>();
-    List<Portfolio> portfolios = new ArrayList<>();
-    String symbol;
-    String startDate;
-    String endDate;
-    String date;
-    String portfolioName;
-    double quantity;
-    int x;
+    File dir = new File(PORTFOLIOS_DIRECTORY);
+    IAlphaVantageController marketData = new AlphaVantageControllerImpl();
+    new MainController(new ConsoleView(), new StockControllerImpl(),
+            new PortfolioControllerImpl(marketData, dir), marketData, dir).run();
+  }
 
-    IPortfolioController portfolioController = new PortfolioControllerImpl();
-    IStockController stockController = new StockControllerImpl();
-    IConsoleView consoleView = new ConsoleView();
-
-    Scanner scanner = new Scanner(System.in);
-    boolean exit = false;
-
-    // Ensure the portfolios directory exists
-    Path portfoliosDir = Paths.get(PORTFOLIOS_DIRECTORY);
-    if (!Files.exists(portfoliosDir)) {
-      try {
-        Files.createDirectory(portfoliosDir);
-      } catch (IOException e) {
-        view.displayMessage("Error creating portfolios directory: " + e.getMessage());
-        return; // Exit the application if the directory cannot be created
-      }
+  /**
+   * Shows the menu and handles choices until the user exits or input ends.
+   */
+  public void run() {
+    if (!initialize()) {
+      return;
     }
-
-    try {
-      portfolioControllerImpl.loadAllPortfoliosFromDirectory(PORTFOLIOS_DIRECTORY);
-      portfolios.addAll(portfolioControllerImpl.getAllPortfolios().values());
-    } catch (IOException e) {
-      view.displayMessage("Error loading portfolios: " + e.getMessage());
-    }
-
     boolean running = true;
     while (running) {
-      view.displayMenu();
-      int choice = view.getUserChoice();
-
       try {
-        switch (choice) {
-          case 1:
-            // Handle view stock gain/loss
-            symbol = view.getInputSymbol("Enter stock symbol: ");
-            stockData = alphaVantageControllerImpl.fetchStockData(symbol);
-            startDate = view.getInput("Enter start date (YYYY-MM-DD): ");
-            endDate = view.getInput("Enter end date (YYYY-MM-DD): ");
-            double gainLoss = stockControllerImpl.calculateGainLoss(stockData, startDate, endDate);
-            view.displayMessage("Gain/Loss: " + gainLoss);
-            break;
-          case 2:
-            // Handle view x-day moving average
-            symbol = view.getInputSymbol("Enter stock symbol: ");
-            stockData = alphaVantageControllerImpl.fetchStockData(symbol);
-            date = view.getInput("Enter date (YYYY-MM-DD): ");
-            x = Integer.parseInt(view.getInput("Enter value of x: "));
-            double movingAverage = stockControllerImpl.calculateMovingAverage(stockData, date, x);
-            view.displayMessage("x-Day Moving Average: " + movingAverage);
-            break;
-          case 3:
-            // Handle view x-day crossovers
-            symbol = view.getInputSymbol("Enter stock symbol: ");
-            stockData = alphaVantageControllerImpl.fetchStockData(symbol);
-            startDate = view.getInput("Enter start date (YYYY-MM-DD): ");
-            endDate = view.getInput("Enter end date (YYYY-MM-DD): ");
-            x = Integer.parseInt(view.getInput("Enter value of x: "));
-            List<String> crossovers = stockControllerImpl.findCrossovers(stockData,
-                    startDate, endDate, x);
-            view.displayMessage("x-Day Crossovers: " + crossovers);
-            break;
-          case 4:
-            // Handle create portfolio
-            portfolioName = view.getInput("Enter portfolio name: ");
-            Portfolio portfolio = new Portfolio(portfolioName);
-            portfolios.add(portfolio);
-            try {
-              portfolioControllerImpl.savePortfolioToFile(portfolio,
-                      portfoliosDir.resolve(portfolioName + ".xml").toFile());
-              view.displayMessage("Portfolio created and saved: " + portfolioName);
-            } catch (IOException e) {
-              view.displayMessage("Error saving portfolio: " + e.getMessage());
-            }
-            break;
-          case 5:
-            // Handle view portfolio value
-            view.displayMessage("Existing Portfolios: " + getPortfolioNames(portfolios));
-            portfolioName = view.getInput("Enter portfolio name: ");
-            date = view.getInput("Enter date (YYYY-MM-DD): ");
-            Portfolio selectedPortfolio = portfolioControllerImpl.getPortfolio(portfolioName);
-            if (selectedPortfolio != null) {
-              double portfolioValue = portfolioControllerImpl
-                      .calculatePortfolioValue(selectedPortfolio, date);
-              portfolioValue = Math.round(portfolioValue * 100.0) / 100.0;
-              view.displayMessage("Portfolio Value: $" + portfolioValue);
-            } else {
-              view.displayMessage("Portfolio not found.");
-            }
-            break;
-          case 6:
-            // Handle add stock to portfolio
-            view.displayMessage("Existing Portfolios: " + getPortfolioNames(portfolios));
-            portfolioName = view.getInput("Enter portfolio name: ");
-            selectedPortfolio = portfolioControllerImpl.getPortfolio(portfolioName);
-            if (selectedPortfolio != null) {
-              symbol = view.getInput("Enter stock symbol: ");
-              quantity = Double.parseDouble(view.getInput("Enter quantity: "));
-              date = view.getInput("Enter date (YYYY-MM-DD): ");
-              portfolioControllerImpl.addStockToPortfolio(selectedPortfolio, symbol, quantity, date);
-              view.displayMessage("Stock added to portfolio.");
-            } else {
-              view.displayMessage("Portfolio not found.");
-            }
-            break;
-          case 7:
-            // Handle remove stock from portfolio
-            view.displayMessage("Existing Portfolios: " + getPortfolioNames(portfolios));
-            portfolioName = view.getInput("Enter portfolio name: ");
-            selectedPortfolio = portfolioControllerImpl.getPortfolio(portfolioName);
-            if (selectedPortfolio != null) {
-              symbol = view.getInput("Enter stock symbol: ");
-              quantity = Double.parseDouble(view.getInput("Enter quantity: "));
-              date = view.getInput("Enter date (YYYY-MM-DD): ");
-              portfolioControllerImpl
-                      .removeStockFromPortfolio(selectedPortfolio, symbol, quantity, date);
-              view.displayMessage("Stock removed from portfolio.");
-            } else {
-              view.displayMessage("Portfolio not found.");
-            }
-            break;
-          case 8:
-            // Handle view portfolio value distribution
-            view.displayMessage("Existing Portfolios: " + getPortfolioNames(portfolios));
-            portfolioName = view.getInput("Enter portfolio name: ");
-            date = view.getInput("Enter date (YYYY-MM-DD): ");
-            selectedPortfolio = portfolioControllerImpl.getPortfolio(portfolioName);
-            if (selectedPortfolio != null) {
-              Map<String, Double> valueDistribution = portfolioControllerImpl
-                      .getPortfolioValueDistribution(selectedPortfolio, date);
-              Map<String, Double> roundedValueDistribution = new HashMap<>();
-              for (Map.Entry<String, Double> entry : valueDistribution.entrySet()) {
-                roundedValueDistribution.put(entry.getKey(), Math.round(entry
-                        .getValue() * 100.0) / 100.0);
-              }
-              view.displayMessage("Portfolio Value Distribution: " + roundedValueDistribution);
-            } else {
-              view.displayMessage("Portfolio not found.");
-            }
-            break;
-          case 9:
-            // Handle view portfolio composition on a specific date
-            view.displayMessage("Existing Portfolios: " + getPortfolioNames(portfolios));
-            portfolioName = view.getInput("Enter portfolio name: ");
-            date = view.getInput("Enter date (YYYY-MM-DD): ");
-            selectedPortfolio = portfolioControllerImpl.getPortfolio(portfolioName);
-            if (selectedPortfolio != null) {
-              Map<String, Double> composition = portfolioControllerImpl
-                      .getPortfolioCompositionOnDate(selectedPortfolio, date);
-              Map<String, Double> roundedComposition = new HashMap<>();
-              for (Map.Entry<String, Double> entry : composition.entrySet()) {
-                roundedComposition.put(entry.getKey(), Math.round(entry.getValue() * 100.0) / 100.0);
-              }
-              view.displayMessage("Portfolio Composition on " + date + ": " + roundedComposition);
-            } else {
-              view.displayMessage("Portfolio not found.");
-            }
-            break;
-          case 10:
-            // Handle rebalance portfolio
-            view.displayMessage("Existing Portfolios: " + getPortfolioNames(portfolios));
-            handleRebalancePortfolio(portfolioControllerImpl, consoleView,
-                    alphaVantageControllerImpl);
-            break;
-          case 11:
-            // Handle clear portfolio
-            view.displayMessage("Existing Portfolios: " + getPortfolioNames(portfolios));
-            portfolioName = view.getInput("Enter portfolio name: ");
-            selectedPortfolio = portfolioControllerImpl.getPortfolio(portfolioName);
-            if (selectedPortfolio != null) {
-              portfolioControllerImpl.clearPortfolio(selectedPortfolio);
-              view.displayMessage("Portfolio cleared.");
-            } else {
-              view.displayMessage("Portfolio not found.");
-            }
-            break;
-          case 12:
-            // Handle view portfolio performance over time
-            view.displayMessage("Existing Portfolios: " + getPortfolioNames(portfolios));
-            portfolioName = view.getInput("Enter portfolio name: ");
-            startDate = view.getInput("Enter start date (YYYY-MM-DD): ");
-            endDate = view.getInput("Enter end date (YYYY-MM-DD): ");
-            selectedPortfolio = portfolioControllerImpl.getPortfolio(portfolioName);
-            if (selectedPortfolio != null) {
-              portfolioControllerImpl
-                      .drawPortfolioPerformanceBarChart(selectedPortfolio, startDate, endDate);
-            } else {
-              view.displayMessage("Portfolio not found.");
-            }
-            break;
-          case 13:
-            // Handle reload portfolios
-            try {
-              portfolioControllerImpl.loadAllPortfoliosFromDirectory(PORTFOLIOS_DIRECTORY);
-              portfolios.clear();
-              portfolios.addAll(portfolioControllerImpl.getAllPortfolios().values());
-              view.displayMessage("Portfolios reloaded.");
-            } catch (IOException e) {
-              view.displayMessage("Error reloading portfolios: " + e.getMessage());
-            }
-            break;
-          case 14:
-            // Exit
-            try {
-              portfolioControllerImpl.saveAllPortfoliosToDirectory(PORTFOLIOS_DIRECTORY);
-              view.displayMessage("All portfolios saved.");
-            } catch (IOException e) {
-              view.displayMessage("Error saving portfolios: " + e.getMessage());
-            }
-            running = false;
-            view.displayMessage("Exiting...");
-            break;
-          default:
-            view.displayMessage("Invalid choice. Please try again.");
-        }
+        view.displayMenu();
+        running = handleChoice(view.getUserChoice());
+      } catch (NoSuchElementException e) {
+        running = false; // input ended (e.g. piped input ran out)
       } catch (IllegalArgumentException e) {
-        // Invalid user input (bad date, symbol, quantity...): report it and keep running.
+        // Invalid user input (bad date, symbol, number...): report it and keep running.
         view.displayMessage("Error: " + e.getMessage());
       }
     }
@@ -274,81 +82,220 @@ public class MainController {
   }
 
   /**
-   * Retrieves the names of all portfolios in the provided list.
+   * Creates the portfolios folder if needed and loads saved portfolios.
    *
-   * @param portfolios the list of portfolios
-   * @return a comma-separated string of portfolio names
+   * @return false if the folder could not be created
    */
-  private static String getPortfolioNames(List<Portfolio> portfolios) {
-    if (portfolios.isEmpty()) {
-      return "None";
+  public boolean initialize() {
+    if (!portfoliosDir.isDirectory() && !portfoliosDir.mkdirs()) {
+      view.displayMessage("Error creating portfolios directory: " + portfoliosDir);
+      return false;
     }
-    StringBuilder sb = new StringBuilder();
-    for (Portfolio portfolio : portfolios) {
-      sb.append(portfolio.getName()).append(", ");
+    try {
+      portfolioController.loadAllPortfoliosFromDirectory(portfoliosDir.getPath());
+    } catch (IOException e) {
+      view.displayMessage("Error loading portfolios: " + e.getMessage());
     }
-    return sb.substring(0, sb.length() - 2);
+    return true;
   }
 
   /**
-   * Handles the rebalancing of a portfolio by interacting with the user to get the
-   * necessary inputs and delegating the rebalancing task to the PortfolioRebalancer.
+   * Handles one menu choice, asking the view for any inputs it needs.
    *
-   * @param portfolioController the portfolio controller to manage the portfolio
-   * @param consoleView the console view to interact with the user
-   * @param alphaVantageController the AlphaVantage controller to fetch stock data
+   * @param choice the menu number (1-14)
+   * @return false if the user chose to exit
+   * @throws IllegalArgumentException if the user entered invalid input
    */
-  private static void handleRebalancePortfolio(PortfolioControllerImpl
-                                                       portfolioController, IConsoleView
-          consoleView, AlphaVantageControllerImpl alphaVantageController) {
-    try {
-      consoleView.displayMessage("Enter the name of the portfolio to rebalance:");
-      String portfolioName = consoleView.getInput("Portfolio Name: ");
-      Path portfolioPath = Paths.get(PORTFOLIOS_DIRECTORY, portfolioName + ".xml");
-
-      if (!Files.exists(portfolioPath)) {
-        consoleView.displayMessage("Portfolio file not found.");
-        return;
-      }
-
-      Portfolio portfolio = portfolioController.loadPortfolioFromFile(portfolioPath.toFile());
-
-      consoleView.displayMessage("Enter the date for rebalancing (YYYY-MM-DD):");
-      String date = consoleView.getInput("Date: ");
-
-      consoleView.displayMessage("Enter target weights for each stock in the portfolio:");
-      Map<String, Double> targetWeights = new HashMap<>();
-      double totalWeight = 0.0;
-
-      for (String stockSymbol : portfolio.getStocks().keySet()) {
-        String weightInput = consoleView.getInput(stockSymbol + " weight (in %): ");
-        double weight;
-        try {
-          weight = Double.parseDouble(weightInput) / 100.0;
-          if (weight < 0) {
-            consoleView.displayMessage("Weight cannot be negative. Please try again.");
-            return;
-          }
-          targetWeights.put(stockSymbol, weight);
-          totalWeight += weight;
-        } catch (NumberFormatException e) {
-          consoleView.displayMessage("Invalid weight input. Please try again.");
-          return;
+  public boolean handleChoice(int choice) {
+    switch (choice) {
+      case 1:
+        String symbol = view.getInputSymbol("Enter stock symbol: ");
+        double gainLoss = stockController.calculateGainLoss(marketData.fetchStockData(symbol),
+                view.getInput("Enter start date (YYYY-MM-DD): "),
+                view.getInput("Enter end date (YYYY-MM-DD): "));
+        view.displayMessage("Gain/Loss: " + gainLoss);
+        break;
+      case 2:
+        symbol = view.getInputSymbol("Enter stock symbol: ");
+        String date = view.getInput("Enter date (YYYY-MM-DD): ");
+        int x = Integer.parseInt(view.getInput("Enter value of x: ").trim());
+        view.displayMessage("x-Day Moving Average: " + stockController
+                .calculateMovingAverage(marketData.fetchStockData(symbol), date, x));
+        break;
+      case 3:
+        symbol = view.getInputSymbol("Enter stock symbol: ");
+        String startDate = view.getInput("Enter start date (YYYY-MM-DD): ");
+        String endDate = view.getInput("Enter end date (YYYY-MM-DD): ");
+        x = Integer.parseInt(view.getInput("Enter value of x: ").trim());
+        view.displayMessage("x-Day Crossovers: " + stockController
+                .findCrossovers(marketData.fetchStockData(symbol), startDate, endDate, x));
+        break;
+      case 4:
+        createPortfolio();
+        break;
+      case 5:
+        Portfolio portfolio = askForPortfolio();
+        if (portfolio != null) {
+          double value = portfolioController.calculatePortfolioValue(portfolio,
+                  view.getInput("Enter date (YYYY-MM-DD): "));
+          view.displayMessage("Portfolio Value: $" + round2(value));
         }
-      }
-
-      if (Math.abs(totalWeight - 1.0) > 0.01) {
-        consoleView.displayMessage("Total weights must sum to 100%.");
-        return;
-      }
-
-      PortfolioRebalancer rebalancer = new PortfolioRebalancer(portfolioController,
-              alphaVantageController);
-      rebalancer.rebalancePortfolio(portfolio, targetWeights, date);
-      consoleView.displayMessage("Portfolio rebalanced successfully.");
-
-    } catch (Exception e) {
-      consoleView.displayMessage("An error occurred during rebalancing: " + e.getMessage());
+        break;
+      case 6:
+      case 7:
+        portfolio = askForPortfolio();
+        if (portfolio != null) {
+          symbol = view.getInput("Enter stock symbol: ");
+          double quantity = Double.parseDouble(view.getInput("Enter quantity: ").trim());
+          date = view.getInput("Enter date (YYYY-MM-DD): ");
+          if (choice == 6) {
+            portfolioController.addStockToPortfolio(portfolio, symbol, quantity, date);
+            view.displayMessage("Stock added to portfolio.");
+          } else {
+            portfolioController.removeStockFromPortfolio(portfolio, symbol, quantity, date);
+            view.displayMessage("Stock removed from portfolio.");
+          }
+        }
+        break;
+      case 8:
+        portfolio = askForPortfolio();
+        if (portfolio != null) {
+          date = view.getInput("Enter date (YYYY-MM-DD): ");
+          view.displayMessage("Portfolio Value Distribution: " + rounded(
+                  portfolioController.getPortfolioValueDistribution(portfolio, date)));
+        }
+        break;
+      case 9:
+        portfolio = askForPortfolio();
+        if (portfolio != null) {
+          date = view.getInput("Enter date (YYYY-MM-DD): ");
+          view.displayMessage("Portfolio Composition on " + date + ": " + rounded(
+                  portfolioController.getPortfolioCompositionOnDate(portfolio, date)));
+        }
+        break;
+      case 10:
+        rebalancePortfolio();
+        break;
+      case 11:
+        portfolio = askForPortfolio();
+        if (portfolio != null) {
+          portfolioController.clearPortfolio(portfolio);
+          view.displayMessage("Portfolio cleared.");
+        }
+        break;
+      case 12:
+        portfolio = askForPortfolio();
+        if (portfolio != null) {
+          portfolioController.drawPortfolioPerformanceBarChart(portfolio,
+                  view.getInput("Enter start date (YYYY-MM-DD): "),
+                  view.getInput("Enter end date (YYYY-MM-DD): "));
+        }
+        break;
+      case 13:
+        try {
+          portfolioController.loadAllPortfoliosFromDirectory(portfoliosDir.getPath());
+          view.displayMessage("Portfolios reloaded.");
+        } catch (IOException e) {
+          view.displayMessage("Error reloading portfolios: " + e.getMessage());
+        }
+        break;
+      case 14:
+        saveAll();
+        view.displayMessage("Exiting...");
+        return false;
+      default:
+        view.displayMessage("Invalid choice. Please try again.");
     }
+    return true;
+  }
+
+  private void createPortfolio() {
+    String name = view.getInput("Enter portfolio name: ").trim();
+    if (name.isEmpty() || !name.matches("[A-Za-z0-9 _\\-]+")) {
+      view.displayMessage("Portfolio names may only use letters, numbers, spaces, - and _.");
+      return;
+    }
+    if (portfolioController.getPortfolio(name) != null) {
+      view.displayMessage("A portfolio named " + name + " already exists.");
+      return;
+    }
+    Portfolio portfolio = new Portfolio(name);
+    portfolioController.addPortfolio(portfolio);
+    try {
+      portfolioController.savePortfolioToFile(portfolio, new File(portfoliosDir,
+              name + ".xml"));
+      view.displayMessage("Portfolio created and saved: " + name);
+    } catch (IOException e) {
+      view.displayMessage("Error saving portfolio: " + e.getMessage());
+    }
+  }
+
+  /** Lists the portfolios and asks for one by name; reports and returns null if not found. */
+  private Portfolio askForPortfolio() {
+    view.displayMessage("Existing Portfolios: " + portfolioNames());
+    Portfolio portfolio = portfolioController.getPortfolio(
+            view.getInput("Enter portfolio name: ").trim());
+    if (portfolio == null) {
+      view.displayMessage("Portfolio not found.");
+    }
+    return portfolio;
+  }
+
+  /**
+   * Returns the names of all loaded portfolios in alphabetical order.
+   *
+   * @return the portfolio names
+   */
+  public List<String> getPortfolioNames() {
+    return new ArrayList<>(new TreeSet<>(portfolioController.getAllPortfolios().keySet()));
+  }
+
+  private String portfolioNames() {
+    List<String> names = getPortfolioNames();
+    return names.isEmpty() ? "None" : String.join(", ", names);
+  }
+
+  private void rebalancePortfolio() {
+    Portfolio portfolio = askForPortfolio();
+    if (portfolio == null) {
+      return;
+    }
+    String date = view.getInput("Enter the date for rebalancing (YYYY-MM-DD): ");
+    Map<String, Double> holdings = portfolio.getCompositionOnDate(date);
+    if (holdings.isEmpty()) {
+      view.displayMessage("The portfolio holds no stocks on " + date + ".");
+      return;
+    }
+    view.displayMessage("Enter target weights for each stock in the portfolio:");
+    Map<String, Double> targetWeights = new TreeMap<>();
+    for (String stockSymbol : new TreeMap<>(holdings).keySet()) {
+      double weight = Double.parseDouble(view.getInput(stockSymbol + " weight (in %): ").trim());
+      targetWeights.put(stockSymbol, weight / 100.0);
+    }
+    new PortfolioRebalancer(portfolioController, marketData)
+            .rebalancePortfolio(portfolio, targetWeights, date);
+    view.displayMessage("Portfolio rebalanced successfully.");
+  }
+
+  private void saveAll() {
+    try {
+      for (Portfolio portfolio : portfolioController.getAllPortfolios().values()) {
+        portfolioController.savePortfolioToFile(portfolio,
+                new File(portfoliosDir, portfolio.getName() + ".xml"));
+      }
+      view.displayMessage("All portfolios saved.");
+    } catch (IOException e) {
+      view.displayMessage("Error saving portfolios: " + e.getMessage());
+    }
+  }
+
+  private static double round2(double value) {
+    return Math.round(value * 100.0) / 100.0;
+  }
+
+  private static Map<String, Double> rounded(Map<String, Double> values) {
+    Map<String, Double> result = new TreeMap<>();
+    values.forEach((k, v) -> result.put(k, round2(v)));
+    return result;
   }
 }

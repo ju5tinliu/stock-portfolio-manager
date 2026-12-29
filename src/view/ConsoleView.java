@@ -33,9 +33,9 @@ public class ConsoleView implements IConsoleView {
     System.out.println("10. Rebalance Portfolio");
     System.out.println("11. Clear Portfolio");
     System.out.println("12. View Portfolio Performance Over Time");
-    System.out.println("13. Update Portfolio");
+    System.out.println("13. Reload Portfolios");
     System.out.println("14. Exit");
-    System.out.println("\n\nMake sure to Update Portfolio (13) to save the changes!");
+    System.out.println("\n\nChanges are saved automatically.");
   }
 
   /**
@@ -61,36 +61,23 @@ public class ConsoleView implements IConsoleView {
 
   /**
    * Prompts the user to enter a stock symbol and ensures the input is valid.
-   * The input should only contain letters and may contain spaces between words.
+   * Repeats the prompt until the input looks like a ticker (e.g. AAPL, BRK.B).
    *
    * @param prompt the message to prompt the user
    * @return the user's input as a string
    */
   @Override
   public String getInputSymbol(String prompt) {
-    String input = null;
     while (true) {
-      try {
-        System.out.print(prompt);
-        input = scanner.nextLine().trim(); // Trim leading and trailing spaces
-        if (input.isEmpty() || !input.matches("[a-zA-Z]+( [a-zA-Z]+)*")) {
-          throw new ArrayIndexOutOfBoundsException(
-                  "Invalid input. Input should only contain letters. Please try again.");
-        }
-        break; // exit loop if input is valid
-      } catch (ArrayIndexOutOfBoundsException e) {
-        System.out.println(e.getMessage());
+      System.out.print(prompt);
+      String input = scanner.nextLine().trim();
+      if (input.matches("[A-Za-z][A-Za-z0-9.\\-]{0,9}")) {
+        return input.toUpperCase();
       }
+      System.out.println("Invalid input. Enter a stock ticker such as AAPL or BRK.B.");
     }
-    return input;
   }
 
-  /**
-   * Prompts the user with a message and returns their input as a String.
-   *
-   * @param prompt the message to prompt the user
-   * @return the user's input as a string
-   */
   @Override
   public String getInput(String prompt) {
     System.out.print(prompt);

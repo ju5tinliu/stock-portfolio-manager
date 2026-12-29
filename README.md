@@ -1,8 +1,10 @@
 # Stock Portfolio Manager
 
+[![CI](https://github.com/ju5tinliu/stock-portfolio-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/ju5tinliu/stock-portfolio-manager/actions/workflows/ci.yml)
+
 A Java desktop app for building and analyzing stock portfolios. It uses real market data from the
 [Alpha Vantage](https://www.alphavantage.co/) API. It has a Swing GUI and a text-based console mode,
-and is structured with the Model-View-Controller (MVC) pattern.
+and is structured with the Model-View-Controller (MVC) pattern: both interfaces share one controller.
 
 Built as the final project for an Object-Oriented Design course.
 
@@ -51,20 +53,34 @@ java -jar target/stock-portfolio-manager.jar          # GUI
 java -jar target/stock-portfolio-manager.jar -text    # console mode
 ```
 
-Run the tests with `mvn test`.
+`mvn verify` runs the tests, writes a coverage report to `target/site/jacoco/index.html`, and
+fails if line coverage drops below 85%.
 
 Saved portfolios go in a `portfolios/` folder and cached prices in `data_<SYMBOL>.csv` files, both
 in the folder you run the app from.
+
+### Run with Docker
+
+The image builds and tests the project, then runs the console interface (containers have no
+display for the GUI):
+
+```bash
+docker build -t stock-portfolio-manager .
+docker run -it --rm -e ALPHAVANTAGE_API_KEY=your_key_here \
+  -v "$PWD/portfolios:/app/portfolios" stock-portfolio-manager
+```
 
 ## Project structure
 
 ```
 src/
-  StockTradingAppGUI.java     Swing GUI and app entry point
-  model/                      Stock, Portfolio, PortfolioRebalancer and their interfaces
-  view/                       Console view
-  controller/commands/        Alpha Vantage, stock and portfolio controllers, console MainController
-test/                         JUnit 4 tests and a fake price source
+  StockTradingAppGUI.java     App entry point: opens the GUI, or the console with -text
+  model/                      Stock, Portfolio, PortfolioRebalancer, date and price helpers
+  view/                       Console view, dialog view and the GUI window panel
+  controller/commands/        MainController (menu logic shared by both interfaces), GUI
+                              controller, Alpha Vantage, stock and portfolio controllers
+test/                         JUnit 4 + Mockito tests and a fake price source
+.github/workflows/ci.yml      GitHub Actions: build and test in Docker, then build the image
 res/                          Original design notes, class diagram and setup guide
 ```
 
@@ -73,6 +89,24 @@ diagram is in [`res/diagram.png`](res/diagram.png).
 
 ## Tests
 
-The test suite runs against the real model and controller classes. Price data comes from a fake
-in-memory source (`test/controller/commands/FakeMarketData.java`), and file tests use temporary
-folders, so tests never call the API or touch your saved portfolios.
+The 148 tests run against the real classes, with no network access and no changes to your saved
+portfolios:
+
+- Prices come from an in-memory fake (`test/controller/commands/FakeMarketData.java`), and the
+  Alpha Vantage download is replaced with a stub, so tests never call the API.
+- Mockito stands in for the user in the menu tests (scripted answers to prompts) and checks how
+  classes call each other, such as the rebalancer selling before it buys.
+- File tests use temporary folders.
+- GUI tests build the window panel without showing it, so they also run on servers with no display.
+
+Line coverage is about 88% (JaCoCo). The parts not covered are the real HTTP download and the few
+lines that open the window.
+
+## Continuous integration
+
+Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml):
+
+1. **Build and test**: runs `mvn verify` inside the `maven:3.9-eclipse-temurin-17` Docker image,
+   posts the coverage percentage on the run's summary page, and uploads the full report.
+2. **Docker image**: builds the image from the `Dockerfile` and checks the app starts and exits
+   cleanly.

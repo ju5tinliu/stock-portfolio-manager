@@ -19,6 +19,11 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 /**
  * Tests for {@link AlphaVantageControllerImpl}, with the network download replaced by a fake.
@@ -151,6 +156,20 @@ public class AlphaVantagePortfolioControllerTest {
   @Test(expected = IllegalArgumentException.class)
   public void getStockPriceFailsForDayWithoutData() {
     api.getStockPrice("AAPL", "2024-01-06");
+  }
+
+  @Test
+  public void downloaderIsCalledOncePerSymbolWhileCacheIsFresh() throws IOException {
+    AlphaVantageControllerImpl.CsvDownloader downloader =
+            mock(AlphaVantageControllerImpl.CsvDownloader.class);
+    when(downloader.download("AAPL")).thenReturn(CSV);
+    AlphaVantageControllerImpl cached = new AlphaVantageControllerImpl(tmp.newFolder(),
+            downloader);
+    for (int i = 0; i < 5; i++) {
+      cached.fetchStockData("AAPL");
+    }
+    verify(downloader, times(1)).download("AAPL");
+    verifyNoMoreInteractions(downloader);
   }
 
   @Test(expected = IllegalArgumentException.class)

@@ -8,10 +8,16 @@ import org.junit.rules.TemporaryFolder;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.mockito.InOrder;
+
 import controller.commands.FakeMarketData;
+import controller.commands.IPortfolioController;
 import controller.commands.PortfolioControllerImpl;
 
 import static org.junit.Assert.assertEquals;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * Tests for {@link PortfolioRebalancer}.
@@ -90,6 +96,24 @@ public class PortfolioRebalancerTest {
   @Test(expected = IllegalArgumentException.class)
   public void missingPriceRejected() {
     rebalancer.rebalancePortfolio(portfolio, weights(0.5, 0.5), "2023-12-01");
+  }
+
+  @Test
+  public void sellsBeforeBuying() {
+    IPortfolioController mockController = mock(IPortfolioController.class);
+    new PortfolioRebalancer(mockController, prices)
+            .rebalancePortfolio(portfolio, weights(0.25, 0.75), "2024-03-01");
+    InOrder order = inOrder(mockController);
+    order.verify(mockController).removeStockFromPortfolio(portfolio, "AAPL", 20.0, "2024-03-01");
+    order.verify(mockController).addStockToPortfolio(portfolio, "GOOG", 40.0, "2024-03-01");
+  }
+
+  @Test
+  public void alreadyBalancedMakesNoTrades() {
+    IPortfolioController mockController = mock(IPortfolioController.class);
+    new PortfolioRebalancer(mockController, prices)
+            .rebalancePortfolio(portfolio, weights(0.75, 0.25), "2024-03-01");
+    verifyNoInteractions(mockController);
   }
 
   @Test(expected = IllegalArgumentException.class)

@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    # Run the build inside the same Maven + Java 17 image the Dockerfile uses.
+    container: maven:3.9-eclipse-temurin-17
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Maven packages
+        uses: actions/cache@v4
+        with:
+          path: /root/.m2/repository
+          key: maven-${{ hashFiles('pom.xml') }}
+          restore-keys: maven-
+
+      - name: Build, test and check coverage
+        run: mvn -B verify
+
+      - name: Coverage summary
+        if: always()
+        run: |
+          csv=target/site/jacoco/jacoco.csv
+          if [ -f "$csv" ]; then
+            awk -F, 'NR>1 {lm+=$8; lc+=$9; bm+=$6; bc+=$7}
+              END {printf "### Test coverage\n\n| Lines | Branches |\n|---|---|\n| %.1f%% | %.1f%% |\n", 100*lc/(lm+lc), 100*bc/(bm+bc)}' \
+              "$csv" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: target/site/jacoco/
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t stock-portfolio-manager .
+
+      - name: Smoke test (open menu, then exit)
+        run: |
+          output=$(printf '14\n' | docker run -i --rm stock-portfolio-manager)
+          echo "$output"
+          echo "$output" | grep -q "Exiting..."
