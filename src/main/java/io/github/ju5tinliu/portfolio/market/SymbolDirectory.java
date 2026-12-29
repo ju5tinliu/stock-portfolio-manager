@@ -26,9 +26,8 @@ public class SymbolDirectory {
   /**
    * One listed security.
    *
-   * @param symbol      the ticker
    * @param description the company or fund name
-   * @param type        the security type, e.g. Common Stock or ETP
+   * @param type the security type, e.g. Common Stock or ETP
    */
   public record Listing(String symbol, String description, String type) {
   }
@@ -42,22 +41,14 @@ public class SymbolDirectory {
   private final Clock clock;
   private volatile Map<String, Listing> listings;
 
-  /**
-   * Creates a directory saved to {@code symbols_US.tsv} in the working folder.
-   *
-   * @param client the Finnhub client
-   */
+  /** Creates a directory saved to {@code symbols_US.tsv} in the working folder. */
   public SymbolDirectory(FinnhubClient client) {
     this(client, new File("symbols_US.tsv"), DEFAULT_MAX_AGE, Clock.systemUTC());
   }
 
   /**
-   * Creates a directory.
-   *
-   * @param client    the Finnhub client
-   * @param cacheFile where the list is saved
-   * @param maxAge    how long the saved list is used before downloading again
-   * @param clock     the clock used to age the saved list
+   * Creates a directory that saves the list to {@code cacheFile} and downloads it again once the
+   * saved copy is older than {@code maxAge}.
    */
   public SymbolDirectory(FinnhubClient client, File cacheFile, Duration maxAge, Clock clock) {
     this.client = client;
@@ -66,23 +57,12 @@ public class SymbolDirectory {
     this.clock = clock;
   }
 
-  /**
-   * Returns the number of listed symbols, loading the list if needed.
-   *
-   * @return the number of symbols
-   * @throws IOException if the list can't be loaded
-   */
+  /** Returns the number of listed symbols, loading the list if needed. */
   public int size() throws IOException {
     return load().size();
   }
 
-  /**
-   * Finds a symbol.
-   *
-   * @param symbol the ticker, in any case
-   * @return the listing, if the symbol is listed
-   * @throws IOException if the list can't be loaded
-   */
+  /** Finds a listing by ticker, ignoring case. */
   public Optional<Listing> find(String symbol) throws IOException {
     return Optional.ofNullable(load().get(symbol.trim().toUpperCase(Locale.ROOT)));
   }
@@ -90,11 +70,6 @@ public class SymbolDirectory {
   /**
    * Searches by ticker or name. An exact ticker match comes first, then tickers starting with
    * the query, then names containing it.
-   *
-   * @param query part of a ticker or company name
-   * @param limit the most results to return
-   * @return matching listings
-   * @throws IOException if the list can't be loaded
    */
   public List<Listing> search(String query, int limit) throws IOException {
     String q = query.trim().toUpperCase(Locale.ROOT);

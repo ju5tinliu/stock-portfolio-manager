@@ -6,19 +6,10 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
 
-/**
- * Records how long something took and summarizes the most recent samples.
- */
+/** Records how long something took and summarizes the most recent samples. */
 public class LatencyTracker {
 
-  /**
-   * A summary of recorded times, in milliseconds.
-   *
-   * @param count    how many samples
-   * @param medianMs the median
-   * @param p95Ms    the 95th percentile
-   * @param maxMs    the slowest
-   */
+  /** A summary of recorded times, in milliseconds. */
   public record Summary(int count, double medianMs, double p95Ms, double maxMs) {
 
     /**
@@ -26,7 +17,6 @@ public class LatencyTracker {
      * 3.00 ms".
      *
      * @param what what was counted, in the singular, e.g. "order"
-     * @return the description
      */
     public String describe(String what) {
       if (count == 0) {
@@ -45,11 +35,7 @@ public class LatencyTracker {
 
   private final Deque<Long> samples = new ArrayDeque<>();
 
-  /**
-   * Records one duration.
-   *
-   * @param nanos the duration in nanoseconds
-   */
+  /** Records one duration in nanoseconds. Only the most recent samples are kept. */
   public synchronized void record(long nanos) {
     if (samples.size() == MAX_SAMPLES) {
       samples.removeFirst();
@@ -57,11 +43,6 @@ public class LatencyTracker {
     samples.addLast(Math.max(0, nanos));
   }
 
-  /**
-   * Summarizes the recorded durations.
-   *
-   * @return the summary
-   */
   public synchronized Summary summary() {
     if (samples.isEmpty()) {
       return new Summary(0, 0, 0, 0);

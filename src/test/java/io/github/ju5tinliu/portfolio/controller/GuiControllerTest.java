@@ -2,11 +2,10 @@ package io.github.ju5tinliu.portfolio.controller;
 
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.InOrder;
 
 import java.util.Arrays;
 
-import io.github.ju5tinliu.portfolio.controller.GuiController;
-import io.github.ju5tinliu.portfolio.controller.MainController;
 import io.github.ju5tinliu.portfolio.view.DialogView;
 import io.github.ju5tinliu.portfolio.view.InputCancelledException;
 
@@ -17,9 +16,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * Tests for {@link GuiController}, with the menu logic and view mocked.
- */
+/** Tests for {@link GuiController}, with the menu logic and view mocked. */
 public class GuiControllerTest {
 
   private MainController main;
@@ -38,7 +35,7 @@ public class GuiControllerTest {
   @Test
   public void startLoadsPortfoliosThenShowsMessages() {
     gui.start();
-    org.mockito.InOrder order = inOrder(main, view);
+    InOrder order = inOrder(main, view);
     order.verify(main).initialize();
     order.verify(view).flush();
   }

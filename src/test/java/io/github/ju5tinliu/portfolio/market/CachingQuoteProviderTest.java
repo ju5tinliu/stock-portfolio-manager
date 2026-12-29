@@ -104,9 +104,7 @@ public class CachingQuoteProviderTest {
     assertEquals(0.0, cache.getStats().callsSavedPercent(), 0);
   }
 
-  /**
-   * Concurrent requests for the same symbol make one upstream call; the rest wait for it.
-   */
+  /** Concurrent requests for the same symbol make one upstream call; the rest wait for it. */
   @Test
   public void concurrentRequestsShareOneUpstreamCall() throws Exception {
     int threads = 8;

@@ -9,10 +9,8 @@ import io.github.ju5tinliu.portfolio.controller.IAlphaVantageController;
 import io.github.ju5tinliu.portfolio.controller.IPortfolioController;
 
 /**
- * The PortfolioRebalancer class is responsible for rebalancing a portfolio
- * based on the target weights for each stock.
- * It interacts with the portfolio controller and AlphaVantage controller
- * to fetch stock data and perform the necessary operations to achieve the desired balance.
+ * Rebalances a portfolio so each holding makes up a target share of its total value. Trades go
+ * through the portfolio controller, so they are recorded and saved like any other trade.
  */
 public class PortfolioRebalancer {
 
@@ -20,11 +18,9 @@ public class PortfolioRebalancer {
   private final IAlphaVantageController alphaVantageController;
 
   /**
-   * Constructs a PortfolioRebalancer with the specified portfolio and AlphaVantage controllers.
+   * Creates a rebalancer.
    *
-   * @param portfolioController the portfolio controller to manage portfolio operations
-   * @param alphaVantageController the AlphaVantage controller to fetch stock data
-   * @throws IllegalArgumentException if any of the controllers are null
+   * @throws IllegalArgumentException if either controller is null
    */
   public PortfolioRebalancer(IPortfolioController portfolioController,
                              IAlphaVantageController alphaVantageController) {

@@ -52,7 +52,6 @@ public class JsonTest {
         Json.parse(text);
         fail("accepted: " + text);
       } catch (IllegalArgumentException expected) {
-        // ok
       }
     }
   }

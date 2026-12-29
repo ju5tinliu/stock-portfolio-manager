@@ -5,50 +5,32 @@ import java.util.List;
 
 import io.github.ju5tinliu.portfolio.model.Stock;
 
-/**
- * Provides the necessary methods to fetch and store stock data, check if the data is up-to-date,
- * and read data from a CSV file.
- */
+/** Source of daily stock prices, cached locally as CSV files. */
 public interface IAlphaVantageController {
 
   /**
-   * Fetches stock data for a given stock symbol and stores it at the specified file path.
+   * Downloads daily price data for a symbol and writes it to a CSV file.
    *
-   * @param symbol   the stock symbol to fetch data for
-   * @param filePath the file path to store the fetched data
-   * @throws IOException if an I/O error occurs
+   * @throws IOException if the download fails or no price data was returned
    */
   void fetchAndStoreData(String symbol, String filePath) throws IOException;
 
   /**
-   * Fetches stock data for a given stock symbol.
-   *
-   * @param symbol the stock symbol to fetch data for
-   * @return a list of {@code Stock} objects containing the fetched data
+   * Returns daily price data for a symbol, refreshing the cache when it is stale. Returns an
+   * empty list if no data is available.
    */
   List<Stock> fetchStockData(String symbol);
 
-  /**
-   * Checks if the stock data stored at a given file path is up to date.
-   *
-   * @param filePath the file path to check
-   * @return true if the data is up-to-date, false otherwise
-   */
+  /** Returns true if the cached data at the path exists and is less than a day old. */
   boolean isDataUpToDate(String filePath);
 
-  /**
-   * Reads stock data from a CSV file at a specified file path.
-   *
-   * @param filePath the file path to read data from
-   */
+  /** Prints the contents of a CSV file. */
   void readDataFromCSV(String filePath);
 
   /**
-   * Fetches the stock price for a given stock symbol on a specified date.
+   * Returns a stock's closing price on a date (YYYY-MM-DD).
    *
-   * @param stockSymbol the stock symbol to fetch the price for
-   * @param date the date to fetch the stock price
-   * @return the closing stock price on the specified date
+   * @throws IllegalArgumentException if the date is malformed or has no price data
    */
   double getStockPrice(String stockSymbol, String date);
 }

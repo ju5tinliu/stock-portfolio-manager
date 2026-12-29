@@ -1,16 +1,19 @@
 package io.github.ju5tinliu.portfolio.view;
 
-import org.junit.Test;
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 
+import java.awt.Color;
 import java.time.Instant;
 import java.util.List;
+
+import org.junit.Test;
 
 import io.github.ju5tinliu.portfolio.trading.Order;
 import io.github.ju5tinliu.portfolio.trading.OrderStatus;
 import io.github.ju5tinliu.portfolio.trading.OrderType;
 import io.github.ju5tinliu.portfolio.trading.Side;
-
-import static org.junit.Assert.assertEquals;
 
 public class OrdersPanelTest {
 
@@ -28,17 +31,25 @@ public class OrdersPanelTest {
     assertEquals("pending", panel.getModel().getValueAt(0, 2));
     assertEquals("", panel.getModel().getValueAt(0, 3));
     assertEquals("$190.50", panel.getModel().getValueAt(1, 3));
-    assertEquals(false, panel.getModel().isCellEditable(0, 0));
+    assertFalse(panel.getModel().isCellEditable(0, 0));
 
     panel.showOrders(List.of());
     assertEquals(0, panel.getModel().getRowCount());
   }
 
   @Test
-  public void summaryAndLog() {
+  public void statusColorsDiffer() {
+    assertEquals(new Color(0x1A7F37), OrdersPanel.statusColor("filled"));
+    assertEquals(new Color(0xCF222E), OrdersPanel.statusColor("rejected"));
+    assertEquals(new Color(0x9A6700), OrdersPanel.statusColor("pending"));
+    assertEquals(AppPanel.mutedColor(), OrdersPanel.statusColor("cancelled"));
+  }
+
+  @Test
+  public void accountFiguresAndLog() {
     OrdersPanel panel = new OrdersPanel();
-    panel.showSummary("Cash $1.00");
-    assertEquals("Cash $1.00", panel.getSummaryText());
+    panel.showAccount(1234.5, 1000, 2);
+    assertArrayEquals(new String[] {"$1,234.50", "$1,000.00", "2"}, panel.getAccountFigures());
     for (int i = 1; i <= 105; i++) {
       panel.addLogLine("line " + i);
     }

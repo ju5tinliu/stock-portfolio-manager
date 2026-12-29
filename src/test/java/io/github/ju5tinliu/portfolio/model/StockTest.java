@@ -4,9 +4,7 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 
-/**
- * Tests for {@link Stock}.
- */
+/** Tests for {@link Stock}. */
 public class StockTest {
 
   @Test

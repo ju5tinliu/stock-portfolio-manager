@@ -1,8 +1,6 @@
 package io.github.ju5tinliu.portfolio.trading;
 
-/**
- * How an order decides when to execute.
- */
+/** How an order decides when to execute. */
 public enum OrderType {
   /** Executes right away at the current price. */
   MARKET,
@@ -12,12 +10,8 @@ public enum OrderType {
   STOP_LOSS;
 
   /**
-   * Returns whether an order of this type executes at the given price.
-   *
-   * @param side         buy or sell
-   * @param price        the current price
-   * @param triggerPrice the limit or stop price (ignored for market orders)
-   * @return true if the order should execute now
+   * Returns whether an order of this type and side executes at the current price. The trigger
+   * price is ignored for market orders, which always execute.
    */
   public boolean isTriggered(Side side, double price, double triggerPrice) {
     switch (this) {
@@ -30,11 +24,7 @@ public enum OrderType {
     }
   }
 
-  /**
-   * Returns a readable name, e.g. "stop-loss".
-   *
-   * @return the name in lower case
-   */
+  /** Returns a readable lower-case name, e.g. "stop-loss". */
   public String label() {
     return name().toLowerCase().replace('_', '-');
   }

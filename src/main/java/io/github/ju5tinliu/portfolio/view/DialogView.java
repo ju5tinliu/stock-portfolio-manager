@@ -14,19 +14,9 @@ public class DialogView implements IConsoleView {
 
   /** The dialog operations this view needs. Replaceable in tests. */
   public interface Dialogs {
-    /**
-     * Asks the user for text.
-     *
-     * @param prompt the prompt, possibly with preceding messages
-     * @return the text entered, or null if the user cancelled
-     */
+    /** Asks the user for text, returning null if the user cancelled. */
     String ask(String prompt);
 
-    /**
-     * Shows a message.
-     *
-     * @param message the message
-     */
     void show(String message);
   }
 
@@ -48,11 +38,6 @@ public class DialogView implements IConsoleView {
     });
   }
 
-  /**
-   * Creates a view with specific dialog operations.
-   *
-   * @param dialogs the dialog operations
-   */
   public DialogView(Dialogs dialogs) {
     this.dialogs = dialogs;
   }
@@ -60,7 +45,6 @@ public class DialogView implements IConsoleView {
   /** The GUI shows its menu as buttons, so there is nothing to display. */
   @Override
   public void displayMenu() {
-    // menu is the GUI's buttons
   }
 
   /**
@@ -105,9 +89,7 @@ public class DialogView implements IConsoleView {
     pending.append(message).append('\n');
   }
 
-  /**
-   * Shows any collected messages in one dialog.
-   */
+  /** Shows any collected messages in one dialog. */
   public void flush() {
     if (pending.length() > 0) {
       String text = pending.toString().trim();
@@ -116,9 +98,7 @@ public class DialogView implements IConsoleView {
     }
   }
 
-  /**
-   * Discards collected messages, for example after the user cancels an action.
-   */
+  /** Discards collected messages, for example after the user cancels an action. */
   public void discard() {
     pending.setLength(0);
   }

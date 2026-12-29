@@ -24,27 +24,19 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
-/**
- * Saves the paper account and its orders to an XML file, and loads them back.
- */
+/** Saves the paper account and its orders to an XML file, and loads them back. */
 public class TradingStore implements OrderEngine.Saver {
 
   /**
-   * What was loaded.
+   * The loaded account and its orders.
    *
-   * @param account the account
-   * @param orders  its orders, oldest first
+   * @param orders the account's orders, oldest first
    */
   public record State(PaperAccount account, List<Order> orders) {
   }
 
   private final File file;
 
-  /**
-   * Creates a store for one file.
-   *
-   * @param file where the account is saved
-   */
   public TradingStore(File file) {
     this.file = file;
   }
@@ -53,7 +45,6 @@ public class TradingStore implements OrderEngine.Saver {
    * Loads the saved account, or returns a new account with
    * {@link PaperAccount#STARTING_CASH} if nothing has been saved.
    *
-   * @return the account and orders
    * @throws IOException if the file exists but can't be read
    */
   public State load() throws IOException {
@@ -62,6 +53,7 @@ public class TradingStore implements OrderEngine.Saver {
     }
     try {
       DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+      // Rejecting DOCTYPEs blocks XML external entity attacks from a tampered file.
       factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
       Element root = factory.newDocumentBuilder().parse(file).getDocumentElement();
       List<Position> positions = new ArrayList<>();

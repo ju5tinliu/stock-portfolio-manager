@@ -39,13 +39,7 @@ public class AlphaVantageControllerImpl implements IAlphaVantageController {
   /** Downloads the raw CSV text for a symbol. Replaceable in tests. */
   @FunctionalInterface
   public interface CsvDownloader {
-    /**
-     * Downloads daily price data for a symbol.
-     *
-     * @param symbol the stock symbol
-     * @return the response body
-     * @throws IOException on network failure
-     */
+    /** Returns the API response body for a symbol's daily price request. */
     String download(String symbol) throws IOException;
   }
 
@@ -125,12 +119,6 @@ public class AlphaVantageControllerImpl implements IAlphaVantageController {
     return new File(cacheDir, "data_" + symbol + ".csv");
   }
 
-  /**
-   * Checks whether a cache file exists and is less than a day old.
-   *
-   * @param csvFilePath the path to the CSV file
-   * @return true if the file is fresh
-   */
   @Override
   public boolean isDataUpToDate(String csvFilePath) {
     File file = new File(csvFilePath);
@@ -217,7 +205,7 @@ public class AlphaVantageControllerImpl implements IAlphaVantageController {
           stock.setVolume(Long.parseLong(f[5]));
           stockData.add(stock);
         } catch (IllegalArgumentException e) {
-          // skip a malformed row rather than discarding the whole file
+          // Skip a malformed row rather than discarding the whole file.
         }
       }
     } catch (IOException e) {
@@ -226,11 +214,6 @@ public class AlphaVantageControllerImpl implements IAlphaVantageController {
     return stockData;
   }
 
-  /**
-   * Prints the contents of a CSV file.
-   *
-   * @param csvFilePath the path to the CSV file
-   */
   @Override
   public void readDataFromCSV(String csvFilePath) {
     try (BufferedReader br = new BufferedReader(new FileReader(csvFilePath,

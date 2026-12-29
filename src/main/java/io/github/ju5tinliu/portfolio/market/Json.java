@@ -22,8 +22,6 @@ public final class Json {
   /**
    * Parses a JSON document.
    *
-   * @param text the JSON text
-   * @return the parsed value
    * @throws IllegalArgumentException if the text is not valid JSON
    */
   public static Object parse(String text) {

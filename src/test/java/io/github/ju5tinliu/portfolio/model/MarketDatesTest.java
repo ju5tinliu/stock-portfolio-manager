@@ -12,9 +12,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/**
- * Tests for {@link MarketDates}.
- */
+/** Tests for {@link MarketDates}. */
 public class MarketDatesTest {
 
   private static Stock day(String date, double close) {

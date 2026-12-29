@@ -32,22 +32,11 @@ public class FinnhubClient {
   /** Sends one HTTP GET. */
   @FunctionalInterface
   public interface Transport {
-    /**
-     * Sends a GET request.
-     *
-     * @param uri the full request URI (it contains the API key, so never show it)
-     * @return the response
-     * @throws IOException if the request fails
-     */
+    /** Sends a GET request. The URI contains the API key, so it must never be shown. */
     Response get(URI uri) throws IOException;
   }
 
-  /**
-   * An HTTP response.
-   *
-   * @param status the HTTP status code
-   * @param body   the response body
-   */
+  /** An HTTP response's status code and body. */
   public record Response(int status, String body) {
   }
 
@@ -65,23 +54,12 @@ public class FinnhubClient {
             RateLimiter.perMinute(callsPerMinute(System.getenv(CALLS_PER_MINUTE_ENV))));
   }
 
-  /**
-   * Creates a client with no rate limit.
-   *
-   * @param apiKey    the Finnhub API key, or null/blank if there is none
-   * @param transport sends the HTTP requests
-   */
+  /** Creates a client with no rate limit. The API key may be null or blank if there is none. */
   public FinnhubClient(String apiKey, Transport transport) {
     this(apiKey, transport, RateLimiter.unlimited());
   }
 
-  /**
-   * Creates a client.
-   *
-   * @param apiKey    the Finnhub API key, or null/blank if there is none
-   * @param transport sends the HTTP requests
-   * @param limiter   keeps requests within the plan's rate limit
-   */
+  /** Creates a client. The API key may be null or blank if there is none. */
   public FinnhubClient(String apiKey, Transport transport, RateLimiter limiter) {
     this.apiKey = apiKey == null ? "" : apiKey.trim();
     this.transport = transport;
@@ -96,39 +74,22 @@ public class FinnhubClient {
     }
   }
 
-  /**
-   * Returns the rate limiter, for its counts.
-   *
-   * @return the limiter
-   */
   public RateLimiter getLimiter() {
     return limiter;
   }
 
-  /**
-   * Returns whether an API key is configured.
-   *
-   * @return true if a key is set
-   */
   public boolean hasApiKey() {
     return !apiKey.isEmpty();
   }
 
-  /**
-   * Returns how many requests this client has sent to Finnhub.
-   *
-   * @return the request count
-   */
   public long getRequestCount() {
     return requestCount.get();
   }
 
   /**
-   * Calls a Finnhub endpoint and parses the JSON response.
+   * Calls a Finnhub endpoint, such as {@code /quote}, and parses the JSON response. The API key
+   * is added to the query parameters automatically.
    *
-   * @param path   the endpoint path, e.g. /quote
-   * @param params query parameters, not including the key
-   * @return the parsed JSON
    * @throws IOException if there is no key, the request fails, or the response is an error
    */
   public Object getJson(String path, Map<String, String> params) throws IOException {

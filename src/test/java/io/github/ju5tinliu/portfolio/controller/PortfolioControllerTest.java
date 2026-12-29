@@ -11,17 +11,13 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.util.Map;
 
-import io.github.ju5tinliu.portfolio.controller.FakeMarketData;
-import io.github.ju5tinliu.portfolio.controller.PortfolioControllerImpl;
 import io.github.ju5tinliu.portfolio.model.Portfolio;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-/**
- * Tests for {@link PortfolioControllerImpl}, using fixed prices and a temporary save folder.
- */
+/** Tests for {@link PortfolioControllerImpl}, using fixed prices and a temporary save folder. */
 public class PortfolioControllerTest {
 
   @Rule

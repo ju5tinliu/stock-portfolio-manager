@@ -10,17 +10,20 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.concurrent.atomic.AtomicLong;
 
-import io.github.ju5tinliu.portfolio.controller.FakeMarketData;
-import io.github.ju5tinliu.portfolio.controller.IPortfolioController;
-import io.github.ju5tinliu.portfolio.controller.MainController;
-import io.github.ju5tinliu.portfolio.controller.PortfolioControllerImpl;
-import io.github.ju5tinliu.portfolio.controller.StockControllerImpl;
 import io.github.ju5tinliu.portfolio.market.CachingQuoteProvider;
 import io.github.ju5tinliu.portfolio.market.FinnhubClient;
 import io.github.ju5tinliu.portfolio.market.FinnhubQuoteProvider;
@@ -46,10 +49,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * Tests for the menu logic in {@link MainController}, which both the console and the GUI use.
- * The view is a Mockito mock that answers prompts from a script.
- */
+/** Tests for {@link MainController}, driven by a mock view that answers prompts from a script. */
 public class MainControllerTest {
 
   @Rule
@@ -93,7 +93,7 @@ public class MainControllerTest {
               + "\"l\":0,\"o\":0,\"pc\":0,\"t\":0}");
     });
     live = new LiveMarketData(client, new CachingQuoteProvider(
-            new FinnhubQuoteProvider(client), java.time.Duration.ofSeconds(5), clock),
+            new FinnhubQuoteProvider(client), Duration.ofSeconds(5), clock),
             new SymbolDirectory(client, new File(tmp.getRoot(), "symbols.tsv"),
                     SymbolDirectory.DEFAULT_MAX_AGE, clock));
     trading = engine(new PaperAccount());
@@ -123,6 +123,13 @@ public class MainControllerTest {
     ArgumentCaptor<String> shown = ArgumentCaptor.forClass(String.class);
     verify(view, atLeastOnce()).displayMessage(shown.capture());
     return shown.getAllValues();
+  }
+
+  /** An engine using the fake quotes; each latency measurement reads as 1 ms. */
+  private OrderEngine engine(PaperAccount account) {
+    AtomicLong nanos = new AtomicLong();
+    return new OrderEngine(account, new ArrayList<>(), live.quotes(), clock,
+        () -> nanos.getAndAdd(1_000_000), (a, o) -> { });
   }
 
   private String last(List<String> messages) {
@@ -311,7 +318,7 @@ public class MainControllerTest {
     doThrow(new IOException("read-only")).when(mockPortfolios)
             .savePortfolioToFile(any(Portfolio.class), any(File.class));
     when(mockPortfolios.getAllPortfolios()).thenReturn(
-            java.util.Collections.singletonMap("A", new Portfolio("A")));
+            Collections.singletonMap("A", new Portfolio("A")));
     MainController c = new MainController(view, new StockControllerImpl(), mockPortfolios,
             prices, dir, live, trading);
 
@@ -379,7 +386,7 @@ public class MainControllerTest {
       throw new AssertionError("no request without a key");
     });
     LiveMarketData offline = new LiveMarketData(noKey,
-            new CachingQuoteProvider(new FinnhubQuoteProvider(noKey), java.time.Duration.ZERO),
+            new CachingQuoteProvider(new FinnhubQuoteProvider(noKey), Duration.ZERO),
             new SymbolDirectory(noKey, new File(tmp.getRoot(), "none.tsv"),
                     SymbolDirectory.DEFAULT_MAX_AGE, clock));
     MainController c = new MainController(view, new StockControllerImpl(), portfolios, prices,
@@ -392,37 +399,6 @@ public class MainControllerTest {
     c.handleChoice(15);
     verify(view).displayMessage("Error loading the symbol list: FINNHUB_API_KEY is not set, "
             + "so live market data is unavailable. Get a free key at https://finnhub.io/register");
-  }
-
-  /** A clock the test moves forward by hand. */
-  private static final class MutableClock extends java.time.Clock {
-    private java.time.Instant now = java.time.Instant.parse("2026-01-05T15:00:00Z");
-
-    void advance(long seconds) {
-      now = now.plusSeconds(seconds);
-    }
-
-    @Override
-    public java.time.ZoneId getZone() {
-      return java.time.ZoneOffset.UTC;
-    }
-
-    @Override
-    public java.time.Clock withZone(java.time.ZoneId zone) {
-      return this;
-    }
-
-    @Override
-    public java.time.Instant instant() {
-      return now;
-    }
-  }
-
-  /** An engine using the fake quotes; each latency measurement reads as 1 ms. */
-  private OrderEngine engine(PaperAccount account) {
-    java.util.concurrent.atomic.AtomicLong nanos = new java.util.concurrent.atomic.AtomicLong();
-    return new OrderEngine(account, new java.util.ArrayList<>(), live.quotes(), clock,
-        () -> nanos.getAndAdd(1_000_000), (a, o) -> { });
   }
 
   @Test
@@ -466,8 +442,10 @@ public class MainControllerTest {
     choose(17, "AAPL", "1", "B", "10");
     choose(17, "AAPL", "1", "B", "1000");
     String orders = last(choose(18)).replace("\r", "");
-    assertTrue(orders, orders.contains("  #2    buy 1000 AAPL, market                rejected: Not enough cash"));
-    assertTrue(orders, orders.contains("  #1    buy 10 AAPL, market                  filled at $190.50"));
+    assertTrue(orders, orders.contains(
+            "  #2    buy 1000 AAPL, market                rejected: Not enough cash"));
+    assertTrue(orders, orders.contains(
+            "  #1    buy 10 AAPL, market                  filled at $190.50"));
   }
 
   @Test
@@ -513,7 +491,7 @@ public class MainControllerTest {
 
   @Test
   public void accountWithoutPriceLeavesOutTotal() {
-    trading = engine(new PaperAccount(500, 12.5, java.util.List.of(
+    trading = engine(new PaperAccount(500, 12.5, List.of(
             new Position("ZZZZ", 2, 10))));
     MainController c = new MainController(view, new StockControllerImpl(), portfolios, prices,
             dir, live, trading);
@@ -522,5 +500,29 @@ public class MainControllerTest {
     verify(view).displayMessage(shown.capture());
     assertEquals("Cash: $500.00\nPositions:\n  ZZZZ   2 shares, average cost $10.00, price "
             + "unavailable\nRealized gain: $12.50", shown.getValue().replace("\r", ""));
+  }
+
+  /** A clock the test moves forward by hand. */
+  private static final class MutableClock extends Clock {
+    private Instant now = Instant.parse("2026-01-05T15:00:00Z");
+
+    void advance(long seconds) {
+      now = now.plusSeconds(seconds);
+    }
+
+    @Override
+    public ZoneId getZone() {
+      return ZoneOffset.UTC;
+    }
+
+    @Override
+    public Clock withZone(ZoneId zone) {
+      return this;
+    }
+
+    @Override
+    public Instant instant() {
+      return now;
+    }
   }
 }

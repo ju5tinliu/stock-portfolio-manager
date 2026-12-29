@@ -42,29 +42,15 @@ public class Portfolio implements IPortfolio {
   /** Per symbol: date (YYYY-MM-DD) to net shares bought (+) or sold (-) that day. */
   private final Map<String, TreeMap<String, Double>> transactionHistory = new HashMap<>();
 
-  /**
-   * Constructs a new, empty portfolio.
-   *
-   * @param name name of the portfolio
-   */
   public Portfolio(String name) {
     this.name = name;
   }
 
-  /**
-   * Returns the name of the portfolio.
-   *
-   * @return the portfolio name
-   */
   public String getName() {
     return name;
   }
 
-  /**
-   * Returns the current number of shares per symbol. The map is read-only.
-   *
-   * @return symbol to share count
-   */
+  /** Returns the current number of shares per symbol as a read-only map. */
   @Override
   public Map<String, Double> getStocks() {
     return Collections.unmodifiableMap(stocks);
@@ -201,12 +187,7 @@ public class Portfolio implements IPortfolio {
     transactionHistory.clear();
   }
 
-  /**
-   * Writes this portfolio, with its full transaction history, as an XML element.
-   *
-   * @param doc the document to create the element in
-   * @return a {@code <Portfolio>} element
-   */
+  /** Creates a {@code <Portfolio>} element in {@code doc} holding the full transaction history. */
   public Element toXml(Document doc) {
     Element root = doc.createElement("Portfolio");
     root.setAttribute("name", name);
@@ -224,10 +205,8 @@ public class Portfolio implements IPortfolio {
   }
 
   /**
-   * Replaces this portfolio's contents with those of a {@code <Portfolio>} element.
-   * Files from older versions, which only stored {@code <Stock>} totals, are also read.
-   *
-   * @param root the portfolio element
+   * Replaces this portfolio's contents with those of a {@code <Portfolio>} element. Files from
+   * older versions, which only stored {@code <Stock>} totals, are also read.
    */
   public void loadXml(Element root) {
     clearPortfolio();
@@ -267,13 +246,7 @@ public class Portfolio implements IPortfolio {
     }
   }
 
-  /**
-   * Writes an XML document to a file, creating parent folders if needed.
-   *
-   * @param doc  the document
-   * @param file the destination
-   * @throws Exception if writing fails
-   */
+  /** Writes an XML document to a file, creating parent folders if needed. */
   public static void writeXml(Document doc, File file) throws Exception {
     File parent = file.getAbsoluteFile().getParentFile();
     if (parent != null && !parent.exists() && !parent.mkdirs()) {
@@ -288,9 +261,6 @@ public class Portfolio implements IPortfolio {
    * Calculates the portfolio's value on each calendar day in a range. On weekends and holidays
    * the most recent closing price is used.
    *
-   * @param startDate          the first day (YYYY-MM-DD)
-   * @param endDate            the last day (YYYY-MM-DD)
-   * @param marketData         source of daily stock prices
    * @return date to total value
    * @throws IllegalArgumentException if a date is malformed or the start is after the end
    */

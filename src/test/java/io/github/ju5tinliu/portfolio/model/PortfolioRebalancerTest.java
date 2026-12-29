@@ -4,11 +4,10 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.mockito.InOrder;
 
 import java.util.HashMap;
 import java.util.Map;
-
-import org.mockito.InOrder;
 
 import io.github.ju5tinliu.portfolio.controller.FakeMarketData;
 import io.github.ju5tinliu.portfolio.controller.IPortfolioController;
@@ -19,9 +18,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-/**
- * Tests for {@link PortfolioRebalancer}.
- */
+/** Tests for {@link PortfolioRebalancer}. */
 public class PortfolioRebalancerTest {
 
   @Rule

@@ -28,9 +28,8 @@ import io.github.ju5tinliu.portfolio.model.MarketDates;
 import io.github.ju5tinliu.portfolio.model.Portfolio;
 
 /**
- * This class provides methods to manage and calculate the value of a portfolio.
- * It implements the IPortfolioController interface and interacts with the
- * AlphaVantageControllerImpl to fetch stock data and update portfolios.
+ * Keeps portfolios in memory, saves each one to NAME.xml in a folder after every change, and
+ * values holdings using daily prices from an {@link IAlphaVantageController}.
  */
 public class PortfolioControllerImpl implements IPortfolioController {
   private final IAlphaVantageController marketData;
@@ -59,6 +58,7 @@ public class PortfolioControllerImpl implements IPortfolioController {
     this.portfolioDir = portfolioDir;
   }
 
+  /** Registers the portfolio and saves it. A failed save is reported, not thrown. */
   private void autoSave(Portfolio portfolio) {
     portfolios.put(portfolio.getName(), portfolio);
     try {
@@ -73,15 +73,6 @@ public class PortfolioControllerImpl implements IPortfolioController {
     return MarketDates.closeOnOrBefore(marketData.fetchStockData(symbol), day).orElse(0.0);
   }
 
-  /**
-   * Adds a specified quantity of a stock to the given portfolio on a specified date.
-   * Updates the portfolio and saves it to a file.
-   *
-   * @param portfolio the portfolio to update
-   * @param symbol the stock symbol to add
-   * @param quantity the quantity of the stock to add
-   * @param date the date of the transaction
-   */
   @Override
   public void addStockToPortfolio(Portfolio portfolio, String symbol,
                                   double quantity, String date) {
@@ -89,15 +80,6 @@ public class PortfolioControllerImpl implements IPortfolioController {
     autoSave(portfolio);
   }
 
-  /**
-   * Removes a specified quantity of a stock from the given portfolio on a specified date.
-   * Updates the portfolio and saves it to a file.
-   *
-   * @param portfolio the portfolio to update
-   * @param symbol the stock symbol to remove
-   * @param quantity the quantity of the stock to remove
-   * @param date the date of the transaction
-   */
   @Override
   public void removeStockFromPortfolio(Portfolio portfolio, String symbol,
                                        double quantity, String date) {
@@ -105,14 +87,6 @@ public class PortfolioControllerImpl implements IPortfolioController {
     autoSave(portfolio);
   }
 
-  /**
-   * Calculates the total value of the given portfolio on a specified date.
-   * Fetches the stock data for each stock in the portfolio and computes the total value.
-   *
-   * @param portfolio the portfolio to calculate the value for
-   * @param date the date to calculate the portfolio value
-   * @return the total value of the portfolio
-   */
   @Override
   public double calculatePortfolioValue(Portfolio portfolio, String date) {
     LocalDate day = MarketDates.parse(date);
@@ -123,37 +97,16 @@ public class PortfolioControllerImpl implements IPortfolioController {
     return totalValue;
   }
 
-  /**
-   * Retrieves the composition of the given portfolio on a specified date.
-   *
-   * @param portfolio the portfolio to retrieve the composition for
-   * @param date the date to get the composition
-   * @return a map of stock symbols to their quantities on the specified date
-   */
   @Override
   public Map<String, Double> getPortfolioCompositionOnDate(Portfolio portfolio, String date) {
     return portfolio.getCompositionOnDate(date);
   }
 
-  /**
-   * Saves the given portfolio to an XML file.
-   *
-   * @param portfolio the portfolio to save
-   * @param file the file to save the portfolio to
-   * @throws IOException if an I/O error occurs during saving
-   */
   @Override
   public void savePortfolioToFile(Portfolio portfolio, File file) throws IOException {
     portfolio.saveToFile(file);
   }
 
-  /**
-   * Loads a portfolio from an XML file.
-   *
-   * @param file the file to load the portfolio from
-   * @return the loaded portfolio
-   * @throws IOException if an I/O error occurs during loading
-   */
   @Override
   public Portfolio loadPortfolioFromFile(File file) throws IOException {
     Portfolio portfolio = new Portfolio(file.getName().replace(".xml", ""));
@@ -162,24 +115,12 @@ public class PortfolioControllerImpl implements IPortfolioController {
     return portfolio;
   }
 
-  /**
-   * Clears all stocks and transaction history from the given portfolio.
-   * Updates the portfolio and saves it to a file.
-   *
-   * @param portfolio the portfolio to clear
-   */
   @Override
   public void clearPortfolio(Portfolio portfolio) {
     portfolio.clearPortfolio();
     autoSave(portfolio);
   }
 
-  /**
-   * Saves all portfolios to a single XML file.
-   *
-   * @param file the file to save all portfolios to
-   * @throws IOException if an I/O error occurs during saving
-   */
   @Override
   public void saveAllPortfoliosToFile(File file) throws IOException {
     try {
@@ -205,12 +146,6 @@ public class PortfolioControllerImpl implements IPortfolioController {
     }
   }
 
-  /**
-   * Loads all portfolios from a single XML file.
-   *
-   * @param file the file to load all portfolios from
-   * @throws IOException if an I/O error occurs during loading
-   */
   @Override
   public void loadAllPortfoliosFromFile(File file) throws IOException {
     try {
@@ -233,53 +168,27 @@ public class PortfolioControllerImpl implements IPortfolioController {
     }
   }
 
-  /**
-   * Adds a new portfolio to the controller.
-   *
-   * @param portfolio the portfolio to add
-   */
   @Override
   public void addPortfolio(Portfolio portfolio) {
     portfolios.put(portfolio.getName(), portfolio);
   }
 
-  /**
-   * Retrieves a portfolio by its name.
-   *
-   * @param name the name of the portfolio to retrieve
-   * @return the portfolio with the specified name, or null if not found
-   */
   @Override
   public Portfolio getPortfolio(String name) {
     return portfolios.get(name);
   }
 
-  /**
-   * Removes a portfolio by its name.
-   *
-   * @param name the name of the portfolio to remove
-   */
   @Override
   public void removePortfolio(String name) {
     portfolios.remove(name);
   }
 
-  /**
-   * Retrieves all portfolios managed by the controller.
-   *
-   * @return a map of portfolio names to portfolios
-   */
   @Override
   public Map<String, Portfolio> getAllPortfolios() {
     return portfolios;
   }
 
-  /**
-   * Saves all portfolios to XML files in a specified directory.
-   *
-   * @param directoryPath the directory path to save the portfolios
-   * @throws IOException if an I/O error occurs during saving
-   */
+  /** Saves each portfolio to NAME.xml in a folder, creating the folder if needed. */
   public void saveAllPortfoliosToDirectory(String directoryPath) throws IOException {
     File dir = new File(directoryPath);
     if (!dir.exists()) {
@@ -290,12 +199,7 @@ public class PortfolioControllerImpl implements IPortfolioController {
     }
   }
 
-  /**
-   * Loads all portfolios from XML files in a specified directory.
-   *
-   * @param directoryPath the directory path to load the portfolios from
-   * @throws IOException if an I/O error occurs during loading
-   */
+  @Override
   public void loadAllPortfoliosFromDirectory(String directoryPath) throws IOException {
     File dir = new File(directoryPath);
     if (!dir.exists() || !dir.isDirectory()) {
@@ -310,13 +214,7 @@ public class PortfolioControllerImpl implements IPortfolioController {
     }
   }
 
-  /**
-   * Retrieves the value distribution of the given portfolio on a specified date.
-   *
-   * @param portfolio the portfolio to get the value distribution for
-   * @param date the date to get the value distribution
-   * @return a map of stock symbols to their values on the specified date
-   */
+  @Override
   public Map<String, Double> getPortfolioValueDistribution(Portfolio portfolio, String date) {
     LocalDate day = MarketDates.parse(date);
     Map<String, Double> distribution = new HashMap<>();
@@ -326,14 +224,6 @@ public class PortfolioControllerImpl implements IPortfolioController {
     return distribution;
   }
 
-  /**
-   * Draws a bar chart representing the performance of the given portfolio over a
-   * specified date range. The chart is displayed as a series of asterisks in the console.
-   *
-   * @param portfolio the portfolio to draw the performance chart for
-   * @param startDate the start date of the date range
-   * @param endDate the end date of the date range
-   */
   @Override
   public void drawPortfolioPerformanceBarChart(Portfolio portfolio,
                                                String startDate, String endDate) {
@@ -345,13 +235,12 @@ public class PortfolioControllerImpl implements IPortfolioController {
     }
 
     double maxValue = values.values().stream().mapToDouble(v -> v).max().orElse(1.0);
-    int scaleFactor = Math.max(1, (int) Math.ceil(maxValue / 50)); // Scale to fit within 50 asterisks
+    // Scale so the longest bar is at most 50 asterisks.
+    int scaleFactor = Math.max(1, (int) Math.ceil(maxValue / 50));
 
-    // Sort the dates
     List<String> sortedDates = new ArrayList<>(values.keySet());
     Collections.sort(sortedDates);
 
-    // Generate timestamps based on the specified timespan
     List<String> filteredDates = generateTimestamps(startDate, endDate, sortedDates);
 
     System.out.println("Performance of portfolio " + portfolio.getName() + " from "
@@ -364,6 +253,10 @@ public class PortfolioControllerImpl implements IPortfolioController {
     System.out.println("Scale: * = $" + scaleFactor);
   }
 
+  /**
+   * Picks the dates to show in the chart: every day for ranges under five days, otherwise about
+   * 30 evenly spaced dates plus the start and end dates.
+   */
   private List<String> generateTimestamps(String startDate, String endDate,
                                           List<String> sortedDates) {
     LocalDate start = LocalDate.parse(startDate);
@@ -374,21 +267,18 @@ public class PortfolioControllerImpl implements IPortfolioController {
     DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     if (daysBetween < 5) {
-      // For timespans less than 5 days, include every day
       for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(1)) {
         if (sortedDates.contains(date.format(formatter))) {
           timestamps.add(date.format(formatter));
         }
       }
     } else {
-      // Calculate intervals for 5 to 30 lines
       int intervals = (int) Math.ceil((double) daysBetween / 30);
       for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(intervals)) {
         if (sortedDates.contains(date.format(formatter))) {
           timestamps.add(date.format(formatter));
         }
       }
-      // Ensure start and end dates are included
       if (!timestamps.contains(start.format(formatter))) {
         timestamps.add(0, start.format(formatter));
       }

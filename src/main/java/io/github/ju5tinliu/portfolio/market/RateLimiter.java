@@ -13,12 +13,6 @@ public class RateLimiter {
   /** Waits for a number of milliseconds. */
   @FunctionalInterface
   public interface Sleeper {
-    /**
-     * Waits.
-     *
-     * @param millis how long to wait
-     * @throws InterruptedException if interrupted while waiting
-     */
     void sleep(long millis) throws InterruptedException;
   }
 
@@ -31,12 +25,8 @@ public class RateLimiter {
   private long waitedMillis;
 
   /**
-   * Creates a limiter.
-   *
-   * @param maxCalls     the most calls allowed in any window; 0 or less means no limit
-   * @param windowMillis the window length in milliseconds
-   * @param nowMillis    gives the current time in milliseconds
-   * @param sleeper      waits
+   * Creates a limiter that allows {@code maxCalls} calls in any window of {@code windowMillis}
+   * milliseconds. A {@code maxCalls} of 0 or less means no limit.
    */
   public RateLimiter(int maxCalls, long windowMillis, LongSupplier nowMillis, Sleeper sleeper) {
     this.maxCalls = maxCalls;
@@ -46,30 +36,18 @@ public class RateLimiter {
   }
 
   /**
-   * Creates a limiter of {@code callsPerMinute} using the system clock. The window is 61
-   * seconds rather than 60 to allow for clock differences with the server.
-   *
-   * @param callsPerMinute the limit; 0 or less means no limit
-   * @return the limiter
+   * Creates a limiter of {@code callsPerMinute} (0 or less for no limit) using the system clock.
+   * The window is 61 seconds rather than 60 to allow for clock differences with the server.
    */
   public static RateLimiter perMinute(int callsPerMinute) {
     return new RateLimiter(callsPerMinute, 61_000, System::currentTimeMillis, Thread::sleep);
   }
 
-  /**
-   * Creates a limiter that never waits.
-   *
-   * @return the limiter
-   */
   public static RateLimiter unlimited() {
     return perMinute(0);
   }
 
-  /**
-   * Waits until a call is allowed, then records it.
-   *
-   * @throws InterruptedException if interrupted while waiting
-   */
+  /** Waits until a call is allowed, then records it. */
   public synchronized void acquire() throws InterruptedException {
     if (maxCalls <= 0) {
       return;
@@ -90,29 +68,16 @@ public class RateLimiter {
     }
   }
 
-  /**
-   * Returns how many times a caller had to wait.
-   *
-   * @return the number of waits
-   */
+  /** Returns how many times a caller had to wait. */
   public synchronized long getWaits() {
     return waits;
   }
 
-  /**
-   * Returns the total time callers waited.
-   *
-   * @return the time in milliseconds
-   */
   public synchronized long getWaitedMillis() {
     return waitedMillis;
   }
 
-  /**
-   * Returns the call limit per window.
-   *
-   * @return the limit, or 0 or less for no limit
-   */
+  /** Returns the call limit per window; 0 or less means no limit. */
   public int getMaxCalls() {
     return maxCalls;
   }

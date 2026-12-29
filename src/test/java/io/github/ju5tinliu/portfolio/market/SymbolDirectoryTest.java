@@ -23,7 +23,8 @@ public class SymbolDirectoryTest {
 
   private static final String LIST = "["
           + "{\"symbol\":\"AAPL\",\"description\":\"APPLE INC\",\"type\":\"Common Stock\"},"
-          + "{\"symbol\":\"AAP\",\"description\":\"ADVANCE\\tAUTO\\nPARTS\",\"type\":\"Common Stock\"},"
+          + "{\"symbol\":\"AAP\",\"description\":\"ADVANCE\\tAUTO\\nPARTS\","
+          + "\"type\":\"Common Stock\"},"
           + "{\"symbol\":\"SPY\",\"description\":\"SPDR S&P 500 ETF TRUST\",\"type\":\"ETP\"},"
           + "{\"symbol\":\"brk.b\",\"description\":\"BERKSHIRE HATHAWAY INC-CL B\"},"
           + "{\"symbol\":\"\",\"description\":\"skipped\"},"

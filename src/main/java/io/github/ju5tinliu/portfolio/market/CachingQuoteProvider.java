@@ -22,9 +22,8 @@ public class CachingQuoteProvider implements QuoteProvider {
   /**
    * The result of a lookup.
    *
-   * @param quote     the quote
    * @param fromCache true if no upstream call was needed
-   * @param age       how long ago the quote was fetched
+   * @param age how long ago the quote was fetched
    */
   public record Lookup(Quote quote, boolean fromCache, Duration age) {
   }
@@ -32,18 +31,14 @@ public class CachingQuoteProvider implements QuoteProvider {
   /**
    * Counts of how the cache has been used.
    *
-   * @param requests      quote requests received
-   * @param hits          requests answered from the cache
+   * @param requests quote requests received
+   * @param hits requests answered from the cache
    * @param upstreamCalls requests passed on to the wrapped provider
-   * @param failures      upstream calls that failed
+   * @param failures upstream calls that failed
    */
   public record Stats(long requests, long hits, long upstreamCalls, long failures) {
 
-    /**
-     * Returns the share of requests that needed no upstream call, as a percentage.
-     *
-     * @return the percentage of calls saved, or 0 if there were no requests
-     */
+    /** Returns the percentage of requests that needed no upstream call, or 0 if there were none. */
     public double callsSavedPercent() {
       return requests == 0 ? 0.0 : 100.0 * hits / requests;
     }
@@ -62,22 +57,14 @@ public class CachingQuoteProvider implements QuoteProvider {
   private final AtomicLong upstreamCalls = new AtomicLong();
   private final AtomicLong failures = new AtomicLong();
 
-  /**
-   * Creates a cache using the system clock.
-   *
-   * @param delegate where quotes come from
-   * @param ttl      how long a quote may be reused
-   */
+  /** Creates a cache that ages quotes by the system clock. */
   public CachingQuoteProvider(QuoteProvider delegate, Duration ttl) {
     this(delegate, ttl, Clock.systemUTC());
   }
 
   /**
-   * Creates a cache.
+   * Creates a cache. A TTL of zero turns caching off.
    *
-   * @param delegate where quotes come from
-   * @param ttl      how long a quote may be reused; zero turns caching off
-   * @param clock    the clock used to age quotes
    * @throws IllegalArgumentException if the TTL is negative
    */
   public CachingQuoteProvider(QuoteProvider delegate, Duration ttl, Clock clock) {
@@ -97,8 +84,6 @@ public class CachingQuoteProvider implements QuoteProvider {
   /**
    * Returns a quote, saying whether it came from the cache and how old it is.
    *
-   * @param symbol the ticker
-   * @return the lookup result
    * @throws IOException if the quote had to be fetched and that failed
    */
   public Lookup lookup(String symbol) throws IOException {
@@ -138,27 +123,15 @@ public class CachingQuoteProvider implements QuoteProvider {
     return age.compareTo(ttl) < 0 ? new Lookup(entry.quote(), true, age) : null;
   }
 
-  /**
-   * Returns how long quotes are reused.
-   *
-   * @return the TTL
-   */
   public Duration getTtl() {
     return ttl;
   }
 
-  /**
-   * Returns the usage counts so far.
-   *
-   * @return the stats
-   */
   public Stats getStats() {
     return new Stats(requests.get(), hits.get(), upstreamCalls.get(), failures.get());
   }
 
-  /**
-   * Empties the cache. The counts are kept.
-   */
+  /** Empties the cache. The counts are kept. */
   public void clear() {
     cache.clear();
   }

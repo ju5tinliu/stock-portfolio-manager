@@ -6,9 +6,6 @@ package io.github.ju5tinliu.portfolio.view;
  */
 public class InputCancelledException extends RuntimeException {
 
-  /**
-   * Creates the exception.
-   */
   public InputCancelledException() {
     super("Input cancelled");
   }

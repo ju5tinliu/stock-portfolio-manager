@@ -32,12 +32,7 @@ public final class MarketDates {
     }
   }
 
-  /**
-   * Checks whether the text is a valid YYYY-MM-DD date.
-   *
-   * @param date the date text
-   * @return true if it parses as a real calendar date
-   */
+  /** Returns true if the text is a real calendar date in YYYY-MM-DD format. */
   public static boolean isValid(String date) {
     try {
       parse(date);
@@ -47,13 +42,7 @@ public final class MarketDates {
     }
   }
 
-  /**
-   * Finds the stock entry for exactly the given date.
-   *
-   * @param stocks daily stock data, in any order
-   * @param date   the trading day
-   * @return the entry for that day, if present
-   */
+  /** Finds the entry for exactly the given date in daily stock data, which may be in any order. */
   public static Optional<Stock> onDate(List<Stock> stocks, LocalDate date) {
     String key = date.toString();
     return stocks.stream().filter(s -> key.equals(s.getTimestamp())).findFirst();

@@ -10,9 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * Tests for {@link DialogView}, with the Swing dialogs replaced by a Mockito mock.
- */
+/** Tests for {@link DialogView}, with the Swing dialogs replaced by a Mockito mock. */
 public class DialogViewTest {
 
   private DialogView.Dialogs dialogs;

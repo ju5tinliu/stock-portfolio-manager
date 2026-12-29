@@ -32,13 +32,6 @@ public class OrderEngine {
   /** Saves the account and orders after every change. */
   @FunctionalInterface
   public interface Saver {
-    /**
-     * Saves the state.
-     *
-     * @param account a copy of the account
-     * @param orders  every order
-     * @throws IOException if saving fails
-     */
     void save(PaperAccount account, List<Order> orders) throws IOException;
   }
 
@@ -58,14 +51,8 @@ public class OrderEngine {
   private volatile String lastError = "";
 
   /**
-   * Creates an engine.
-   *
-   * @param account  the account orders trade in
-   * @param orders   orders from earlier runs
-   * @param quotes   where prices come from
-   * @param clock    gives order times
-   * @param nanoTime gives a high-resolution time for measuring latency
-   * @param saver    saves after each change
+   * Creates an engine that continues from {@code orders} placed in earlier runs.
+   * {@code nanoTime} is used only to measure latency.
    */
   public OrderEngine(PaperAccount account, List<Order> orders, QuoteProvider quotes,
                      Clock clock, LongSupplier nanoTime, Saver saver) {
@@ -84,9 +71,6 @@ public class OrderEngine {
    * Loads the saved account and orders and creates an engine that saves back to the same
    * store, using the system clock.
    *
-   * @param store  where the account is saved
-   * @param quotes where prices come from
-   * @return the engine
    * @throws IOException if the saved account can't be read
    */
   public static OrderEngine load(TradingStore store, QuoteProvider quotes) throws IOException {
@@ -97,25 +81,19 @@ public class OrderEngine {
 
   /**
    * Adds a listener told about each limit or stop-loss order that the background check fills
-   * or rejects.
-   *
-   * @param listener the listener; it is called on the order service's thread
+   * or rejects. Listeners are called on the order service's thread.
    */
   public void addListener(Consumer<Order> listener) {
     listeners.add(listener);
   }
 
   /**
-   * Places an order. A market order executes now; others wait for their price.
+   * Places an order. A market order executes now; others wait for their price. The trigger
+   * price is ignored for market orders.
    *
-   * @param symbol       the ticker
-   * @param side         buy or sell
-   * @param type         market, limit or stop-loss
-   * @param quantity     the number of shares
-   * @param triggerPrice the limit or stop price; ignored for market orders
    * @return the order as it stands after placing (filled, pending or rejected)
    * @throws IllegalArgumentException if the order is invalid or can't be covered
-   * @throws IOException              if a market order's price can't be fetched
+   * @throws IOException if a market order's price can't be fetched
    */
   public Order place(String symbol, Side side, OrderType type, double quantity,
                      double triggerPrice) throws IOException {
@@ -158,7 +136,10 @@ public class OrderEngine {
     return result;
   }
 
-  /** Throws if a sell would use shares that are missing or set aside for other orders. */
+  /**
+   * Throws if the account can't cover the order once the cash and shares set aside for pending
+   * orders are excluded.
+   */
   private void checkCovered(String sym, Side side, double quantity, double limitPrice) {
     if (side == Side.SELL) {
       double free = account.sharesOf(sym) - reservedShares(sym);
@@ -201,8 +182,6 @@ public class OrderEngine {
   /**
    * Cancels a pending order.
    *
-   * @param id the order number
-   * @return the cancelled order
    * @throws IllegalArgumentException if there is no pending order with that number
    */
   public Order cancel(long id) {
@@ -283,11 +262,7 @@ public class OrderEngine {
     }
   }
 
-  /**
-   * Returns cash not set aside for pending limit buys.
-   *
-   * @return the available cash
-   */
+  /** Returns cash not set aside for pending limit buys. */
   public synchronized double availableCash() {
     return availableCash(-1);
   }
@@ -312,20 +287,12 @@ public class OrderEngine {
     return reserved;
   }
 
-  /**
-   * Returns every order, oldest first.
-   *
-   * @return the orders
-   */
+  /** Returns every order, oldest first. */
   public synchronized List<Order> getOrders() {
     return new ArrayList<>(orders.values());
   }
 
-  /**
-   * Returns a copy of the account.
-   *
-   * @return the account as it is now
-   */
+  /** Returns a copy of the account as it is now. */
   public synchronized PaperAccount getAccount() {
     return account.copy();
   }
@@ -333,8 +300,6 @@ public class OrderEngine {
   /**
    * Returns the time from placing a market order to it being filled, including fetching the
    * price.
-   *
-   * @return the latency summary
    */
   public LatencyTracker.Summary marketOrderLatency() {
     return marketLatency.summary();
@@ -343,27 +308,17 @@ public class OrderEngine {
   /**
    * Returns the time from the order service receiving a price that meets a limit or stop
    * order's condition to that order being filled.
-   *
-   * @return the latency summary
    */
   public LatencyTracker.Summary triggeredOrderLatency() {
     return triggerLatency.summary();
   }
 
-  /**
-   * Returns how long each check of pending orders took, including fetching prices.
-   *
-   * @return the duration summary
-   */
+  /** Returns how long each check of pending orders took, including fetching prices. */
   public LatencyTracker.Summary checkDuration() {
     return checkDuration.summary();
   }
 
-  /**
-   * Returns the last error from a background check or save, or an empty string.
-   *
-   * @return the error message
-   */
+  /** Returns the last error from a background check or save, or an empty string. */
   public String getLastError() {
     return lastError;
   }

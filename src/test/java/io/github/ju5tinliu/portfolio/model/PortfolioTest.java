@@ -18,9 +18,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-/**
- * Tests for {@link Portfolio}: buying, selling, history by date, and saving/loading.
- */
+/** Tests for {@link Portfolio}: buying, selling, history by date, and saving/loading. */
 public class PortfolioTest {
 
   @Rule
@@ -101,7 +99,6 @@ public class PortfolioTest {
       portfolio.removeStock("GOOG", 5.0, "2024-06-02");
       fail("Expected IllegalArgumentException");
     } catch (IllegalArgumentException expected) {
-      // holdings are unchanged
     }
     assertEquals(10.0, portfolio.getStocks().get("AAPL"), 0.001);
     assertFalse(portfolio.getStocks().containsKey("GOOG"));
@@ -122,7 +119,6 @@ public class PortfolioTest {
       portfolio.removeStock("AAPL", 5.0, "2024-02-01");
       fail("Expected IllegalArgumentException");
     } catch (IllegalArgumentException expected) {
-      // ok
     }
     assertEquals(2.0, portfolio.getStocks().get("AAPL"), 0.001);
   }
@@ -143,7 +139,6 @@ public class PortfolioTest {
       portfolio.getStocks().put("AAPL", 100.0);
       fail("Expected UnsupportedOperationException");
     } catch (UnsupportedOperationException expected) {
-      // ok
     }
   }
 

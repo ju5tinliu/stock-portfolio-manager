@@ -29,19 +29,13 @@ public class GuiController {
     this.exitAction = exitAction;
   }
 
-  /**
-   * Loads saved portfolios and shows any startup messages.
-   */
+  /** Loads saved portfolios and shows any startup messages. */
   public void start() {
     controller.initialize();
     view.flush();
   }
 
-  /**
-   * Handles a button click.
-   *
-   * @param choice the menu number of the clicked button
-   */
+  /** Runs the menu action for a clicked button, identified by its menu number. */
   public void onChoice(int choice) {
     boolean keepRunning = true;
     try {
@@ -58,11 +52,7 @@ public class GuiController {
     }
   }
 
-  /**
-   * Returns the names of the loaded portfolios.
-   *
-   * @return portfolio names in alphabetical order
-   */
+  /** Returns the names of the loaded portfolios in alphabetical order. */
   public List<String> getPortfolioNames() {
     return controller.getPortfolioNames();
   }

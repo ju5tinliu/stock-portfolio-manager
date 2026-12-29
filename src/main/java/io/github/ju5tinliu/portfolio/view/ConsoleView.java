@@ -2,23 +2,15 @@ package io.github.ju5tinliu.portfolio.view;
 
 import java.util.Scanner;
 
-/**
- * This class provides a console-based user interface.
- * It displays the menus, gets user input, and displays messages.
- */
+/** A text interface that prints to standard output and reads from standard input. */
 public class ConsoleView implements IConsoleView {
-  private Scanner scanner;
 
-  /**
-   * Constructs a new ConsoleView and scans for user input.
-   */
+  private final Scanner scanner;
+
   public ConsoleView() {
     this.scanner = new Scanner(System.in);
   }
 
-  /**
-   * Displays the main menu options to the user.
-   */
   @Override
   public void displayMenu() {
     System.out.println("1. View Stock Gain/Loss");
@@ -45,11 +37,7 @@ public class ConsoleView implements IConsoleView {
     System.out.println("\n\nChanges are saved automatically.");
   }
 
-  /**
-   * Prompts the user to enter their choice from the menu.
-   *
-   * @return the user's choice as an integer
-   */
+  /** Prompts for a menu choice, repeating until the input is a whole number. */
   @Override
   public int getUserChoice() {
     int choice = -1;
@@ -58,7 +46,7 @@ public class ConsoleView implements IConsoleView {
       String input = scanner.nextLine();
       try {
         choice = Integer.parseInt(input);
-        break; // exit loop if parsing is successful
+        break;
       } catch (NumberFormatException e) {
         System.out.print("Invalid input. Please enter a number: ");
       }
@@ -66,13 +54,7 @@ public class ConsoleView implements IConsoleView {
     return choice;
   }
 
-  /**
-   * Prompts the user to enter a stock symbol and ensures the input is valid.
-   * Repeats the prompt until the input looks like a ticker (e.g. AAPL, BRK.B).
-   *
-   * @param prompt the message to prompt the user
-   * @return the user's input as a string
-   */
+  /** Prompts for a ticker, repeating until the input looks like one (e.g. AAPL, BRK.B). */
   @Override
   public String getInputSymbol(String prompt) {
     while (true) {
@@ -91,19 +73,11 @@ public class ConsoleView implements IConsoleView {
     return scanner.nextLine();
   }
 
-  /**
-   * Displays a message to the console.
-   *
-   * @param message the message to display
-   */
   @Override
   public void displayMessage(String message) {
     System.out.println(message);
   }
 
-  /**
-   * Close the entire console view.
-   */
   @Override
   public void close() {
     scanner.close();

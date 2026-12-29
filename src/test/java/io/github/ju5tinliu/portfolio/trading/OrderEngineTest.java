@@ -6,6 +6,7 @@ import org.junit.Test;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -142,7 +143,7 @@ public class OrderEngineTest {
     for (Object[] c : cases) {
       try {
         engine.place((String) c[0], (Side) c[1], (OrderType) c[2], (Double) c[3], (Double) c[4]);
-        fail("accepted " + java.util.Arrays.toString(c));
+        fail("accepted " + Arrays.toString(c));
       } catch (IllegalArgumentException | IOException e) {
         assertEquals(c[5], e.getMessage());
       }

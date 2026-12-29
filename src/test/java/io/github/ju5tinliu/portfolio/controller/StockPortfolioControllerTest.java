@@ -8,16 +8,12 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-import io.github.ju5tinliu.portfolio.controller.IStockController;
-import io.github.ju5tinliu.portfolio.controller.StockControllerImpl;
 import io.github.ju5tinliu.portfolio.model.Stock;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
-/**
- * Tests for {@link StockControllerImpl}: gain/loss, moving averages and crossovers.
- */
+/** Tests for {@link StockControllerImpl}: gain/loss, moving averages and crossovers. */
 public class StockPortfolioControllerTest {
 
   private IStockController stockController;

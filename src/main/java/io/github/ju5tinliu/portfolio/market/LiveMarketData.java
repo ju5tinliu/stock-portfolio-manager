@@ -20,13 +20,6 @@ public class LiveMarketData {
   private final CachingQuoteProvider quotes;
   private final SymbolDirectory symbols;
 
-  /**
-   * Creates the live data service from its parts.
-   *
-   * @param client  the Finnhub client (used for its request count)
-   * @param quotes  the quote cache
-   * @param symbols the symbol list
-   */
   public LiveMarketData(FinnhubClient client, CachingQuoteProvider quotes,
                         SymbolDirectory symbols) {
     this.client = client;
@@ -37,8 +30,6 @@ public class LiveMarketData {
   /**
    * Creates the live data service using {@value FinnhubClient#API_KEY_ENV} and
    * {@value #CACHE_TTL_ENV} from the environment.
-   *
-   * @return the service
    */
   public static LiveMarketData fromEnvironment() {
     FinnhubClient client = new FinnhubClient();
@@ -60,63 +51,32 @@ public class LiveMarketData {
     }
   }
 
-  /**
-   * Returns whether a Finnhub key is configured.
-   *
-   * @return true if live data can be requested
-   */
+  /** Returns whether a Finnhub API key is set, so live data can be requested. */
   public boolean isConfigured() {
     return client.hasApiKey();
   }
 
-  /**
-   * Returns a quote, from the cache when it is recent enough.
-   *
-   * @param symbol the ticker
-   * @return the lookup result
-   * @throws IOException if the quote can't be fetched
-   */
+  /** Returns a quote, from the cache when it is recent enough. */
   public CachingQuoteProvider.Lookup quote(String symbol) throws IOException {
     return quotes.lookup(symbol);
   }
 
-  /**
-   * Returns the cached quote source, for code that only needs prices.
-   *
-   * @return the quote provider
-   */
+  /** Returns the cached quote source, for code that only needs prices. */
   public CachingQuoteProvider quotes() {
     return quotes;
   }
 
-  /**
-   * Searches listed symbols by ticker or name.
-   *
-   * @param query part of a ticker or company name
-   * @param limit the most results to return
-   * @return matching listings
-   * @throws IOException if the symbol list can't be loaded
-   */
+  /** Searches listed symbols by part of a ticker or company name. */
   public List<SymbolDirectory.Listing> searchSymbols(String query, int limit)
           throws IOException {
     return symbols.search(query, limit);
   }
 
-  /**
-   * Returns the number of listed symbols.
-   *
-   * @return the count
-   * @throws IOException if the symbol list can't be loaded
-   */
   public int symbolCount() throws IOException {
     return symbols.size();
   }
 
-  /**
-   * Describes API usage since the app started.
-   *
-   * @return a short report
-   */
+  /** Describes API usage since the app started. */
   public String usageReport() {
     CachingQuoteProvider.Stats s = quotes.getStats();
     return String.format("Quote requests: %d%n"

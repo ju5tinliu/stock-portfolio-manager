@@ -20,22 +20,14 @@ public class PaperAccount {
   private double realizedProfit;
   private final Map<String, Position> positions = new TreeMap<>();
 
-  /**
-   * Creates an account.
-   *
-   * @param cash           the cash balance
-   * @param realizedProfit profit or loss already taken on sales
-   * @param positions      the shares held
-   */
+  /** Creates an account; {@code realizedProfit} is the profit or loss already taken on sales. */
   public PaperAccount(double cash, double realizedProfit, List<Position> positions) {
     this.cash = cash;
     this.realizedProfit = realizedProfit;
     positions.forEach(p -> this.positions.put(p.symbol(), p));
   }
 
-  /**
-   * Creates an account holding only {@link #STARTING_CASH}.
-   */
+  /** Creates an account holding only {@link #STARTING_CASH}. */
   public PaperAccount() {
     this(STARTING_CASH, 0, List.of());
   }
@@ -69,39 +61,21 @@ public class PaperAccount {
     }
   }
 
-  /**
-   * Returns the cash balance.
-   *
-   * @return the cash
-   */
   public double getCash() {
     return cash;
   }
 
-  /**
-   * Returns the profit or loss taken on sales so far.
-   *
-   * @return the realized profit (negative for a loss)
-   */
+  /** Returns the profit or loss taken on sales so far; negative for a loss. */
   public double getRealizedProfit() {
     return realizedProfit;
   }
 
-  /**
-   * Returns the shares held, by symbol.
-   *
-   * @return the positions in symbol order
-   */
+  /** Returns the shares held, in symbol order. */
   public List<Position> getPositions() {
     return new ArrayList<>(positions.values());
   }
 
-  /**
-   * Returns the shares held in one stock.
-   *
-   * @param symbol the ticker
-   * @return the number of shares, or 0
-   */
+  /** Returns the number of shares held in one stock, or 0 if there are none. */
   public double sharesOf(String symbol) {
     Position p = positions.get(symbol);
     return p == null ? 0 : p.quantity();

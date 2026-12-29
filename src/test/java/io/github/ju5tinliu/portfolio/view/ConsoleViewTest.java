@@ -6,19 +6,18 @@ import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.PrintStream;
 
 import static org.junit.Assert.assertEquals;
 
-/**
- * This class provides unit tests for the ConsoleView class.
- * It tests various methods related to displaying menus, getting user
- * input, and displaying messages.
- */
+/** Tests for {@link ConsoleView}, with System.in and System.out redirected. */
 public class ConsoleViewTest {
+
   private ConsoleView consoleView;
   private final ByteArrayOutputStream outContent = new ByteArrayOutputStream();
   private final PrintStream originalOut = System.out;
+  private final InputStream originalIn = System.in;
 
   @Before
   public void setUp() {
@@ -28,47 +27,37 @@ public class ConsoleViewTest {
   @After
   public void tearDown() {
     System.setOut(originalOut);
+    System.setIn(originalIn);
   }
 
   @Test
   public void testDisplayMenu() {
-    // Capture the system output
-    ByteArrayOutputStream outContent = new ByteArrayOutputStream();
-    PrintStream originalOut = System.out;
-    System.setOut(new PrintStream(outContent));
-
-    // Create an instance of ConsoleView and display the menu
-    ConsoleView consoleView = new ConsoleView();
+    consoleView = new ConsoleView();
     consoleView.displayMenu();
 
-    // Reset the system output to the original stream
-    System.setOut(originalOut);
+    String expectedOutput = "1. View Stock Gain/Loss\n"
+        + "2. View x-Day Moving Average\n"
+        + "3. View x-Day Crossovers\n"
+        + "4. Create Portfolio\n"
+        + "5. View Portfolio Value\n"
+        + "6. Add Stock\n"
+        + "7. Remove Stock\n"
+        + "8. View Portfolio Value Distribution\n"
+        + "9. Determine Portfolio Composition on Date\n"
+        + "10. Rebalance Portfolio\n"
+        + "11. Clear Portfolio\n"
+        + "12. View Portfolio Performance Over Time\n"
+        + "13. Reload Portfolios\n"
+        + "14. Get Live Quotes\n"
+        + "15. Search Symbols\n"
+        + "16. View API and Order Stats\n"
+        + "17. Place Order\n"
+        + "18. View Orders\n"
+        + "19. Cancel Order\n"
+        + "20. View Paper Account\n"
+        + "0. Exit\n"
+        + "\n\nChanges are saved automatically.\n";
 
-    // Define the expected output
-    String expectedOutput = "1. View Stock Gain/Loss\n" +
-            "2. View x-Day Moving Average\n" +
-            "3. View x-Day Crossovers\n" +
-            "4. Create Portfolio\n" +
-            "5. View Portfolio Value\n" +
-            "6. Add Stock\n" +
-            "7. Remove Stock\n" +
-            "8. View Portfolio Value Distribution\n" +
-            "9. Determine Portfolio Composition on Date\n" +
-            "10. Rebalance Portfolio\n" +
-            "11. Clear Portfolio\n" +
-            "12. View Portfolio Performance Over Time\n" +
-            "13. Reload Portfolios\n" +
-            "14. Get Live Quotes\n" +
-            "15. Search Symbols\n" +
-            "16. View API and Order Stats\n" +
-            "17. Place Order\n" +
-            "18. View Orders\n" +
-            "19. Cancel Order\n" +
-            "20. View Paper Account\n" +
-            "0. Exit\n" +
-            "\n\nChanges are saved automatically.\n";
-
-    // Assert that the captured output matches the expected output
     assertEquals(expectedOutput, outContent.toString().replace("\r", ""));
   }
 

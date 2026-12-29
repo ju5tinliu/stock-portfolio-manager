@@ -12,7 +12,6 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
-import io.github.ju5tinliu.portfolio.controller.AlphaVantageControllerImpl;
 import io.github.ju5tinliu.portfolio.model.Stock;
 
 import static org.junit.Assert.assertEquals;
@@ -25,9 +24,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-/**
- * Tests for {@link AlphaVantageControllerImpl}, with the network download replaced by a fake.
- */
+/** Tests for {@link AlphaVantageControllerImpl}, with the network download replaced by a fake. */
 public class AlphaVantagePortfolioControllerTest {
 
   private static final String CSV = "timestamp,open,high,low,close,volume\n"

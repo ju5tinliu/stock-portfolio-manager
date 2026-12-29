@@ -6,63 +6,37 @@ import java.util.Map;
 
 import io.github.ju5tinliu.portfolio.controller.IAlphaVantageController;
 
-/**
- * This interface defines the methods required for managing a portfolio of stocks.
- * Implementations of this interface provides the necessary methods to add, remove, and retrieve
- * stocks within the portfolio.
- */
+/** A collection of stock holdings with a dated buy and sell history. Dates use YYYY-MM-DD. */
 public interface IPortfolio {
 
-  /**
-   * Adds the specified quantity of the given stock symbol to the portfolio.
-   * If the stock symbol already exists in the portfolio, the quantity is increased by
-   * the specified amount.
-   *
-   * @param symbol   the stock symbol to add
-   * @param quantity the quantity of the stock to add
-   */
+  /** Buys shares of a stock on a date. */
   void addStock(String symbol, double quantity, String date);
 
-  /**
-   * Removes the specified quantity of the given stock symbol from the portfolio.
-   * If the resulting quantity is less than or equal to zero, the stock symbol is removed
-   * from the portfolio.
-   *
-   * @param symbol   the stock symbol to remove
-   * @param quantity the quantity of the stock to remove
-   */
+  /** Sells shares of a stock on a date. A holding that drops to zero shares is removed. */
   void removeStock(String symbol, double quantity, String date);
 
-  /**
-   * Retrieves the current stocks in the portfolio.
-   *
-   * @return a map of stock symbols and their corresponding quantities in the portfolio
-   */
+  /** Returns the current number of shares held per symbol. */
   Map<String, Double> getStocks();
 
-  /**
-   * Saves the portfolio to an XML file.
-   *
-   * @param file the file to save the portfolio to
-   * @throws IOException if an I/O error occurs
-   */
+  /** Saves the portfolio, with its full transaction history, to an XML file. */
   void saveToFile(File file) throws IOException;
 
-  /**
-   * Loads the portfolio from an XML file.
-   *
-   * @param file the file to load the portfolio from
-   * @throws IOException if an I/O error occurs
-   */
+  /** Replaces this portfolio's contents with those read from an XML file. */
   void loadFromFile(File file) throws IOException;
 
+  /** Returns the shares held per symbol at the end of the given date. */
   Map<String, Double> getCompositionOnDate(String date);
 
+  /** Removes all holdings and transaction history. */
   void clearPortfolio();
 
+  /** Returns the date of the latest transaction in a stock, or null if it was never traded. */
   String getTransactionDate(String symbol);
 
+  /**
+   * Returns the portfolio's total value on each calendar day in a range, keyed by date. Weekends
+   * and holidays use the most recent closing price.
+   */
   Map<String, Double> getPortfolioValuesOverTime(String startDate, String endDate,
                                                  IAlphaVantageController marketData);
-
 }

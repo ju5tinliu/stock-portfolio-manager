@@ -6,9 +6,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
-/**
- * Checks pending orders in the background at a fixed interval (one second by default).
- */
+/** Checks pending orders in the background at a fixed interval (one second by default). */
 public class OrderService implements AutoCloseable {
 
   /** How often pending orders are checked by default. */
@@ -22,9 +20,9 @@ public class OrderService implements AutoCloseable {
   /**
    * Creates the service; call {@link #start()} to begin checking.
    *
-   * @param engine       the order engine to check
-   * @param interval     the time between the end of one check and the start of the next
+   * @param interval the time between the end of one check and the start of the next
    * @param errorHandler told about unexpected errors; checking continues after them
+   * @throws IllegalArgumentException if the interval is not positive
    */
   public OrderService(OrderEngine engine, Duration interval, Consumer<Throwable> errorHandler) {
     if (interval.isZero() || interval.isNegative()) {
@@ -35,9 +33,7 @@ public class OrderService implements AutoCloseable {
     this.errorHandler = errorHandler;
   }
 
-  /**
-   * Starts checking pending orders on a background thread. Does nothing if already started.
-   */
+  /** Starts checking pending orders on a background thread. Does nothing if already started. */
   public synchronized void start() {
     if (executor != null) {
       return;
@@ -51,9 +47,7 @@ public class OrderService implements AutoCloseable {
     executor.scheduleWithFixedDelay(this::checkOnce, ms, ms, TimeUnit.MILLISECONDS);
   }
 
-  /**
-   * Runs one check, reporting any unexpected error instead of stopping the schedule.
-   */
+  /** Runs one check, reporting any unexpected error instead of stopping the schedule. */
   void checkOnce() {
     try {
       engine.checkPendingOrders();
@@ -62,18 +56,11 @@ public class OrderService implements AutoCloseable {
     }
   }
 
-  /**
-   * Returns whether the service is checking orders.
-   *
-   * @return true if started and not stopped
-   */
   public synchronized boolean isRunning() {
     return executor != null && !executor.isShutdown();
   }
 
-  /**
-   * Stops checking and waits briefly for a check in progress to finish.
-   */
+  /** Stops checking and waits briefly for a check in progress to finish. */
   @Override
   public synchronized void close() {
     if (executor == null) {

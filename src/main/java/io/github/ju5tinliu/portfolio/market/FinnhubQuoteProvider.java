@@ -12,11 +12,6 @@ public class FinnhubQuoteProvider implements QuoteProvider {
 
   private final FinnhubClient client;
 
-  /**
-   * Creates a provider that uses the given client.
-   *
-   * @param client the Finnhub client
-   */
   public FinnhubQuoteProvider(FinnhubClient client) {
     this.client = client;
   }

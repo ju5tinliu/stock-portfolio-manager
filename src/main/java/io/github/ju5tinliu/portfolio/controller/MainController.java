@@ -13,7 +13,6 @@ import io.github.ju5tinliu.portfolio.market.CachingQuoteProvider;
 import io.github.ju5tinliu.portfolio.market.LiveMarketData;
 import io.github.ju5tinliu.portfolio.market.Quote;
 import io.github.ju5tinliu.portfolio.market.SymbolDirectory;
-
 import io.github.ju5tinliu.portfolio.model.Portfolio;
 import io.github.ju5tinliu.portfolio.model.PortfolioRebalancer;
 import io.github.ju5tinliu.portfolio.trading.Money;
@@ -29,8 +28,8 @@ import io.github.ju5tinliu.portfolio.view.ConsoleView;
 import io.github.ju5tinliu.portfolio.view.IConsoleView;
 
 /**
- * Text-based interface: shows the menu, reads the user's choices and inputs, and calls the
- * stock and portfolio controllers.
+ * Menu logic shared by the console and the GUI: reads the user's choices and inputs from the
+ * view and calls the stock, portfolio and trading code.
  */
 public class MainController {
 
@@ -100,9 +99,7 @@ public class MainController {
     }
   }
 
-  /**
-   * Shows the menu and handles choices until the user exits or input ends.
-   */
+  /** Shows the menu and handles choices until the user exits or input ends. */
   public void run() {
     if (!initialize()) {
       return;
@@ -518,11 +515,7 @@ public class MainController {
     return portfolio;
   }
 
-  /**
-   * Returns the names of all loaded portfolios in alphabetical order.
-   *
-   * @return the portfolio names
-   */
+  /** Returns the names of all loaded portfolios in alphabetical order. */
   public List<String> getPortfolioNames() {
     return new ArrayList<>(new TreeSet<>(portfolioController.getAllPortfolios().keySet()));
   }
