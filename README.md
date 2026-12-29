@@ -23,8 +23,9 @@ Built as the final project for an Object-Oriented Design course.
 - **Performance chart**: a text bar chart of portfolio value over time
 - **Live quotes**: current price, change, and the day's open, high and low for one or more
   tickers at once
-- **Symbol search**: look up any of the US-listed tickers Finnhub supports by ticker or company
-  name. The list is downloaded once and reused for a week.
+- **Symbol search**: look up any of the US-listed securities Finnhub supports (about 31,000,
+  including 18,000+ common stocks) by ticker or company name. The list is downloaded once and
+  reused for a week.
 - **Quote cache and API usage**: recent quotes are reused for a few seconds instead of calling the
   API again. The app counts every request, so *View API Usage* shows exactly how many calls the
   cache saved.

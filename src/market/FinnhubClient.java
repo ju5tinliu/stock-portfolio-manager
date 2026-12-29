@@ -130,7 +130,9 @@ public class FinnhubClient {
   }
 
   private static Transport httpTransport() {
-    HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    // The symbol list redirects to Finnhub's file server. NORMAL never follows HTTPS to HTTP.
+    HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
+            .followRedirects(HttpClient.Redirect.NORMAL).build();
     return uri -> {
       HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(30))
               .header("Accept", "application/json").GET().build();
