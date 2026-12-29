@@ -9,6 +9,7 @@ import controller.commands.IAlphaVantageController;
 import controller.commands.MainController;
 import controller.commands.PortfolioControllerImpl;
 import controller.commands.StockControllerImpl;
+import market.LiveMarketData;
 import view.AppPanel;
 import view.DialogView;
 
@@ -39,7 +40,8 @@ public final class StockTradingAppGUI {
     IAlphaVantageController marketData = new AlphaVantageControllerImpl();
     DialogView view = new DialogView();
     MainController controller = new MainController(view, new StockControllerImpl(),
-            new PortfolioControllerImpl(marketData, portfoliosDir), marketData, portfoliosDir);
+            new PortfolioControllerImpl(marketData, portfoliosDir), marketData, portfoliosDir,
+            LiveMarketData.fromEnvironment());
 
     JFrame frame = new JFrame("Stock Trading Application");
     GuiController gui = new GuiController(controller, view, () -> System.exit(0));
@@ -50,7 +52,7 @@ public final class StockTradingAppGUI {
     });
 
     frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-    frame.setSize(800, 700);
+    frame.setSize(820, 820);
     frame.setLocationRelativeTo(null);
     frame.add(panel[0]);
     frame.setVisible(true);

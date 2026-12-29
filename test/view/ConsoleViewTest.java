@@ -58,7 +58,10 @@ public class ConsoleViewTest {
             "11. Clear Portfolio\n" +
             "12. View Portfolio Performance Over Time\n" +
             "13. Reload Portfolios\n" +
-            "14. Exit\n" +
+            "14. Get Live Quotes\n" +
+            "15. Search Symbols\n" +
+            "16. View API Usage\n" +
+            "0. Exit\n" +
             "\n\nChanges are saved automatically.\n";
 
     // Assert that the captured output matches the expected output

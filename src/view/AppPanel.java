@@ -38,11 +38,14 @@ public class AppPanel extends JPanel {
     "Rebalance Portfolio",
     "Clear Portfolio",
     "Reload Portfolios",
+    "Get Live Quotes",
+    "Search Symbols",
+    "View API Usage",
     "Exit"
   };
 
   /** Menu number for each button. */
-  static final int[] CHOICES = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14};
+  static final int[] CHOICES = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 0};
 
   private final DefaultComboBoxModel<String> portfolioModel = new DefaultComboBoxModel<>();
 

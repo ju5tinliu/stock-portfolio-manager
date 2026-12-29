@@ -2,8 +2,8 @@
 
 [![CI](https://github.com/ju5tinliu/stock-portfolio-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/ju5tinliu/stock-portfolio-manager/actions/workflows/ci.yml)
 
-A Java desktop app for building and analyzing stock portfolios. It uses real market data from the
-[Alpha Vantage](https://www.alphavantage.co/) API. It has a Swing GUI and a text-based console mode,
+A Java desktop app for building and analyzing stock portfolios. It uses daily price history from the
+[Alpha Vantage](https://www.alphavantage.co/) API and live quotes from the [Finnhub](https://finnhub.io/) API. It has a Swing GUI and a text-based console mode,
 and is structured with the Model-View-Controller (MVC) pattern: both interfaces share one controller.
 
 Built as the final project for an Object-Oriented Design course.
@@ -21,6 +21,13 @@ Built as the final project for an Object-Oriented Design course.
 - **Stock analysis**: gain/loss over a date range, x-day moving average, and moving-average
   crossovers (buy/sell signals)
 - **Performance chart**: a text bar chart of portfolio value over time
+- **Live quotes**: current price, change, and the day's open, high and low for one or more
+  tickers at once
+- **Symbol search**: look up any of the US-listed tickers Finnhub supports by ticker or company
+  name. The list is downloaded once and reused for a week.
+- **Quote cache and API usage**: recent quotes are reused for a few seconds instead of calling the
+  API again. The app counts every request, so *View API Usage* shows exactly how many calls the
+  cache saved.
 - **Data caching**: price data is cached to CSV for a day to stay within the API's rate limits;
   API errors (such as hitting the rate limit) are never saved as price data
 
@@ -30,17 +37,23 @@ Built as the final project for an Object-Oriented Design course.
 
 - Java 17 or newer
 - [Maven](https://maven.apache.org/) (or open the project in IntelliJ IDEA, which bundles it)
-- A free Alpha Vantage API key: <https://www.alphavantage.co/support/#api-key>
+- A free Alpha Vantage API key, for price history: <https://www.alphavantage.co/support/#api-key>
+- A free Finnhub API key, for live quotes and symbol search: <https://finnhub.io/register>
 
-### Set your API key
+### Set your API keys
 
-The key is read from the `ALPHAVANTAGE_API_KEY` environment variable and is never stored in the code:
+The keys are read from environment variables and are never stored in the code:
 
 ```bash
-export ALPHAVANTAGE_API_KEY=your_key_here
+export ALPHAVANTAGE_API_KEY=your_alpha_vantage_key
+export FINNHUB_API_KEY=your_finnhub_key
 ```
 
-Without a key, the app can't download new prices and only works with data it cached earlier.
+Without an Alpha Vantage key, the app can't download new prices and only works with data it
+cached earlier. Without a Finnhub key, everything except live quotes and symbol search still works.
+
+Quotes are cached for 5 seconds by default. Set `QUOTE_CACHE_TTL_SECONDS` to change that (`0`
+turns the cache off).
 
 The free Alpha Vantage plan returns about the last 100 trading days for each stock, so dates further
 back have no price data.
@@ -56,8 +69,8 @@ java -jar target/stock-portfolio-manager.jar -text    # console mode
 `mvn verify` runs the tests, writes a coverage report to `target/site/jacoco/index.html`, and
 fails if line coverage drops below 85%.
 
-Saved portfolios go in a `portfolios/` folder and cached prices in `data_<SYMBOL>.csv` files, both
-in the folder you run the app from.
+Saved portfolios go in a `portfolios/` folder, cached prices in `data_<SYMBOL>.csv` files and the
+symbol list in `symbols_US.tsv`, all in the folder you run the app from.
 
 ### Run with Docker
 
@@ -66,7 +79,7 @@ display for the GUI):
 
 ```bash
 docker build -t stock-portfolio-manager .
-docker run -it --rm -e ALPHAVANTAGE_API_KEY=your_key_here \
+docker run -it --rm -e ALPHAVANTAGE_API_KEY -e FINNHUB_API_KEY \
   -v "$PWD/portfolios:/app/portfolios" stock-portfolio-manager
 ```
 
@@ -76,6 +89,7 @@ docker run -it --rm -e ALPHAVANTAGE_API_KEY=your_key_here \
 src/
   StockTradingAppGUI.java     App entry point: opens the GUI, or the console with -text
   model/                      Stock, Portfolio, PortfolioRebalancer, date and price helpers
+  market/                     Live data: Finnhub client, quote cache, symbol list, JSON reader
   view/                       Console view, dialog view and the GUI window panel
   controller/commands/        MainController (menu logic shared by both interfaces), GUI
                               controller, Alpha Vantage, stock and portfolio controllers
@@ -89,18 +103,21 @@ diagram is in [`res/diagram.png`](res/diagram.png).
 
 ## Tests
 
-The 148 tests run against the real classes, with no network access and no changes to your saved
+The 186 tests run against the real classes, with no network access and no changes to your saved
 portfolios:
 
 - Prices come from an in-memory fake (`test/controller/commands/FakeMarketData.java`), and the
-  Alpha Vantage download is replaced with a stub, so tests never call the API.
+  Alpha Vantage and Finnhub requests are replaced with stubs, so tests never call an API.
+- The quote cache is tested with a clock the test controls, including a simulated polling workload
+  (20 tickers checked every second for a minute: with the 5-second cache, 240 of 1,200 requests
+  reach the API, 80% fewer) and 8 threads asking for the same ticker at once (one API call).
 - Mockito stands in for the user in the menu tests (scripted answers to prompts) and checks how
   classes call each other, such as the rebalancer selling before it buys.
 - File tests use temporary folders.
 - GUI tests build the window panel without showing it, so they also run on servers with no display.
 
-Line coverage is about 88% (JaCoCo). The parts not covered are the real HTTP download and the few
-lines that open the window.
+Line coverage is about 91% (JaCoCo). The parts not covered are the real HTTP requests and the
+few lines that open the window.
 
 ## Continuous integration
 

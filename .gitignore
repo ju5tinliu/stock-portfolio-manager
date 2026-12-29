@@ -17,3 +17,4 @@ target/
 # Runtime data created by the app (cached prices and saved portfolios)
 data_*.csv
 portfolios/
+symbols_*.tsv

@@ -53,6 +53,6 @@ jobs:
 
       - name: Smoke test (open menu, then exit)
         run: |
-          output=$(printf '14\n' | docker run -i --rm stock-portfolio-manager)
+          output=$(printf '0\n' | docker run -i --rm stock-portfolio-manager)
           echo "$output"
           echo "$output" | grep -q "Exiting..."

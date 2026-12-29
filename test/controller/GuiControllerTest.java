@@ -53,8 +53,8 @@ public class GuiControllerTest {
 
   @Test
   public void exitChoiceClosesApp() {
-    when(main.handleChoice(14)).thenReturn(false);
-    gui.onChoice(14);
+    when(main.handleChoice(0)).thenReturn(false);
+    gui.onChoice(0);
     verify(view).flush();
     verify(exit).run();
   }

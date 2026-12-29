@@ -4,3 +4,4 @@ out
 .git
 portfolios
 data_*.csv
+symbols_*.tsv

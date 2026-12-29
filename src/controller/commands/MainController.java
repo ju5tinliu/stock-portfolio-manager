@@ -9,6 +9,11 @@ import java.util.NoSuchElementException;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
+import market.CachingQuoteProvider;
+import market.LiveMarketData;
+import market.Quote;
+import market.SymbolDirectory;
+
 import model.Portfolio;
 import model.PortfolioRebalancer;
 import view.ConsoleView;
@@ -27,6 +32,10 @@ public class MainController {
   private final IPortfolioController portfolioController;
   private final IAlphaVantageController marketData;
   private final File portfoliosDir;
+  private final LiveMarketData live;
+
+  /** Menu number for exiting. */
+  public static final int EXIT = 0;
 
   /**
    * Creates the console controller.
@@ -36,15 +45,18 @@ public class MainController {
    * @param portfolioController portfolio management
    * @param marketData          source of daily stock prices
    * @param portfoliosDir       folder where portfolios are saved
+   * @param live                live quotes and the symbol list
    */
   public MainController(IConsoleView view, IStockController stockController,
                         IPortfolioController portfolioController,
-                        IAlphaVantageController marketData, File portfoliosDir) {
+                        IAlphaVantageController marketData, File portfoliosDir,
+                        LiveMarketData live) {
     this.view = view;
     this.stockController = stockController;
     this.portfolioController = portfolioController;
     this.marketData = marketData;
     this.portfoliosDir = portfoliosDir;
+    this.live = live;
   }
 
   /**
@@ -56,7 +68,8 @@ public class MainController {
     File dir = new File(PORTFOLIOS_DIRECTORY);
     IAlphaVantageController marketData = new AlphaVantageControllerImpl();
     new MainController(new ConsoleView(), new StockControllerImpl(),
-            new PortfolioControllerImpl(marketData, dir), marketData, dir).run();
+            new PortfolioControllerImpl(marketData, dir), marketData, dir,
+            LiveMarketData.fromEnvironment()).run();
   }
 
   /**
@@ -102,7 +115,7 @@ public class MainController {
   /**
    * Handles one menu choice, asking the view for any inputs it needs.
    *
-   * @param choice the menu number (1-14)
+   * @param choice the menu number (1-16, or {@link #EXIT})
    * @return false if the user chose to exit
    * @throws IllegalArgumentException if the user entered invalid input
    */
@@ -200,6 +213,15 @@ public class MainController {
         }
         break;
       case 14:
+        showQuotes();
+        break;
+      case 15:
+        searchSymbols();
+        break;
+      case 16:
+        view.displayMessage(live.usageReport());
+        break;
+      case EXIT:
         saveAll();
         view.displayMessage("Exiting...");
         return false;
@@ -207,6 +229,65 @@ public class MainController {
         view.displayMessage("Invalid choice. Please try again.");
     }
     return true;
+  }
+
+  private void showQuotes() {
+    String input = view.getInput("Enter one or more stock symbols, separated by commas: ");
+    List<String> symbols = new ArrayList<>();
+    for (String part : input.split("[,\\s]+")) {
+      if (!part.isEmpty()) {
+        symbols.add(Portfolio.normalizeSymbol(part));
+      }
+    }
+    if (symbols.isEmpty()) {
+      throw new IllegalArgumentException("Enter at least one stock symbol.");
+    }
+    StringBuilder out = new StringBuilder();
+    for (String symbol : symbols) {
+      if (out.length() > 0) {
+        out.append('\n');
+      }
+      try {
+        CachingQuoteProvider.Lookup lookup = live.quote(symbol);
+        out.append(formatQuote(lookup.quote()));
+        if (lookup.fromCache()) {
+          out.append(" (cached ").append(lookup.age().toSeconds()).append(" s ago)");
+        }
+      } catch (IOException e) {
+        out.append(symbol).append(": ").append(e.getMessage());
+      }
+    }
+    view.displayMessage(out.toString());
+  }
+
+  static String formatQuote(Quote q) {
+    return String.format("%s  $%.2f  %+.2f (%+.2f%%)  open %.2f  high %.2f  low %.2f"
+                    + "  prev close %.2f",
+            q.symbol(), q.price(), q.change(), q.percentChange(), q.open(), q.high(), q.low(),
+            q.previousClose());
+  }
+
+  private void searchSymbols() {
+    String query = view.getInput("Search tickers or company names: ").trim();
+    if (query.isEmpty()) {
+      throw new IllegalArgumentException("Enter part of a ticker or company name.");
+    }
+    try {
+      List<SymbolDirectory.Listing> results = live.searchSymbols(query, 20);
+      if (results.isEmpty()) {
+        view.displayMessage("No listed symbols match \"" + query + "\".");
+        return;
+      }
+      StringBuilder out = new StringBuilder(String.format("%d matches shown (of %d US symbols):",
+              results.size(), live.symbolCount()));
+      for (SymbolDirectory.Listing l : results) {
+        out.append(String.format("%n%-8s %s%s", l.symbol(), l.description(),
+                l.type().isEmpty() ? "" : " [" + l.type() + "]"));
+      }
+      view.displayMessage(out.toString());
+    } catch (IOException e) {
+      view.displayMessage("Error loading the symbol list: " + e.getMessage());
+    }
   }
 
   private void createPortfolio() {

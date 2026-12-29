@@ -21,6 +21,11 @@ import controller.commands.IPortfolioController;
 import controller.commands.MainController;
 import controller.commands.PortfolioControllerImpl;
 import controller.commands.StockControllerImpl;
+import market.CachingQuoteProvider;
+import market.FinnhubClient;
+import market.FinnhubQuoteProvider;
+import market.LiveMarketData;
+import market.SymbolDirectory;
 import model.Portfolio;
 import view.IConsoleView;
 
@@ -53,6 +58,8 @@ public class MainControllerTest {
   private PortfolioControllerImpl portfolios;
   private File dir;
   private MainController controller;
+  private LiveMarketData live;
+  private MutableClock clock;
 
   @Before
   public void setUp() {
@@ -66,9 +73,29 @@ public class MainControllerTest {
             .price("AAPL", "2024-01-03", 110.0)
             .price("AAPL", "2024-01-04", 120.0)
             .price("GOOG", "2024-01-02", 50.0);
+    clock = new MutableClock();
+    FinnhubClient client = new FinnhubClient("test-key", uri -> {
+      String q = uri.getRawQuery();
+      if (uri.getPath().endsWith("/stock/symbol")) {
+        return new FinnhubClient.Response(200, "[{\"symbol\":\"AAPL\",\"description\":"
+                + "\"APPLE INC\",\"type\":\"Common Stock\"},{\"symbol\":\"AAP\","
+                + "\"description\":\"ADVANCE AUTO PARTS\",\"type\":\"\"}]");
+      }
+      if (q.contains("symbol=AAPL")) {
+        return new FinnhubClient.Response(200, "{\"c\":190.5,\"d\":1.5,\"dp\":0.79,"
+                + "\"h\":191,\"l\":188,\"o\":189,\"pc\":189,\"t\":1700000000}");
+      }
+      return new FinnhubClient.Response(200, "{\"c\":0,\"d\":null,\"dp\":null,\"h\":0,"
+              + "\"l\":0,\"o\":0,\"pc\":0,\"t\":0}");
+    });
+    live = new LiveMarketData(client, new CachingQuoteProvider(
+            new FinnhubQuoteProvider(client), java.time.Duration.ofSeconds(5), clock),
+            new SymbolDirectory(client, new File(tmp.getRoot(), "symbols.tsv"),
+                    SymbolDirectory.DEFAULT_MAX_AGE, clock));
     dir = new File(tmp.getRoot(), "portfolios");
     portfolios = new PortfolioControllerImpl(prices, dir);
-    controller = new MainController(view, new StockControllerImpl(), portfolios, prices, dir);
+    controller = new MainController(view, new StockControllerImpl(), portfolios, prices, dir,
+            live);
     assertTrue(controller.initialize());
   }
 
@@ -220,7 +247,7 @@ public class MainControllerTest {
     createWithAapl();
     new File(dir, "Tech.xml").delete();
     script();
-    assertFalse(controller.handleChoice(14));
+    assertFalse(controller.handleChoice(MainController.EXIT));
     assertTrue(new File(dir, "Tech.xml").isFile());
     verify(view).displayMessage("All portfolios saved.");
     verify(view).displayMessage("Exiting...");
@@ -233,7 +260,7 @@ public class MainControllerTest {
 
   @Test
   public void runLoopReportsErrorsAndKeepsGoing() {
-    when(view.getUserChoice()).thenReturn(1, 2, 14);
+    when(view.getUserChoice()).thenReturn(1, 2, MainController.EXIT);
     script("AAPL", "2024-01-02", "not-a-date",   // 1: bad date
             "AAPL", "2024-01-04", "abc");        // 2: bad number
     controller.run();
@@ -254,7 +281,7 @@ public class MainControllerTest {
   public void runStopsIfFolderCannotBeCreated() throws IOException {
     File blocker = tmp.newFile("blocker");
     MainController broken = new MainController(view, new StockControllerImpl(), portfolios,
-            prices, new File(blocker, "sub"));
+            prices, new File(blocker, "sub"), live);
     broken.run();
     verify(view, never()).displayMenu();
   }
@@ -265,7 +292,7 @@ public class MainControllerTest {
     doThrow(new IOException("disk on fire")).when(mockPortfolios)
             .loadAllPortfoliosFromDirectory(anyString());
     MainController c = new MainController(view, new StockControllerImpl(), mockPortfolios,
-            prices, dir);
+            prices, dir, live);
     c.initialize();
     verify(view).displayMessage("Error loading portfolios: disk on fire");
     script();
@@ -281,15 +308,108 @@ public class MainControllerTest {
     when(mockPortfolios.getAllPortfolios()).thenReturn(
             java.util.Collections.singletonMap("A", new Portfolio("A")));
     MainController c = new MainController(view, new StockControllerImpl(), mockPortfolios,
-            prices, dir);
+            prices, dir, live);
 
     script("New");
     c.handleChoice(4);
     verify(mockPortfolios).addPortfolio(any(Portfolio.class));
     verify(view).displayMessage("Error saving portfolio: read-only");
 
-    c.handleChoice(14);
+    c.handleChoice(MainController.EXIT);
     verify(view).displayMessage("Error saving portfolios: read-only");
     assertNull(portfolios.getPortfolio("New"));
+  }
+
+  @Test
+  public void liveQuotesShowPricesAndCacheAge() {
+    script("aapl, ZZZZ");
+    String out = last(choose(14));
+    assertEquals("AAPL  $190.50  +1.50 (+0.79%)  open 189.00  high 191.00  low 188.00"
+            + "  prev close 189.00\nZZZZ: No quote available for ZZZZ. Check the ticker.", out);
+
+    clock.advance(2);
+    script("AAPL");
+    assertTrue(last(choose(14)).endsWith("(cached 2 s ago)"));
+
+    String usage = last(choose(16));
+    assertTrue(usage, usage.contains("Quote requests: 3"));
+    assertTrue(usage, usage.contains("Answered from cache: 1"));
+    assertTrue(usage, usage.contains("Not in cache (fetched): 2 (1 failed)"));
+    assertTrue(usage, usage.contains("Calls saved by cache: 33.3%"));
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void liveQuotesNeedASymbol() {
+    script(" , ");
+    controller.handleChoice(14);
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void liveQuotesRejectBadSymbols() {
+    script("A$PL");
+    controller.handleChoice(14);
+  }
+
+  @Test
+  public void symbolSearchListsMatches() {
+    script("aap");
+    assertEquals("2 matches shown (of 2 US symbols):\n"
+            + "AAP      ADVANCE AUTO PARTS\n"
+            + "AAPL     APPLE INC [Common Stock]", last(choose(15)).replace("\r", ""));
+    script("apple");
+    assertTrue(last(choose(15)).endsWith("AAPL     APPLE INC [Common Stock]"));
+    script("nothing-like-this");
+    assertEquals("No listed symbols match \"nothing-like-this\".", last(choose(15)));
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void symbolSearchNeedsText() {
+    script("  ");
+    controller.handleChoice(15);
+  }
+
+  @Test
+  public void missingKeyIsExplained() {
+    FinnhubClient noKey = new FinnhubClient("", uri -> {
+      throw new AssertionError("no request without a key");
+    });
+    LiveMarketData offline = new LiveMarketData(noKey,
+            new CachingQuoteProvider(new FinnhubQuoteProvider(noKey), java.time.Duration.ZERO),
+            new SymbolDirectory(noKey, new File(tmp.getRoot(), "none.tsv"),
+                    SymbolDirectory.DEFAULT_MAX_AGE, clock));
+    MainController c = new MainController(view, new StockControllerImpl(), portfolios, prices,
+            dir, offline);
+    script("AAPL");
+    c.handleChoice(14);
+    verify(view).displayMessage("AAPL: FINNHUB_API_KEY is not set, so live market data is "
+            + "unavailable. Get a free key at https://finnhub.io/register");
+    script("AAPL");
+    c.handleChoice(15);
+    verify(view).displayMessage("Error loading the symbol list: FINNHUB_API_KEY is not set, "
+            + "so live market data is unavailable. Get a free key at https://finnhub.io/register");
+  }
+
+  /** A clock the test moves forward by hand. */
+  private static final class MutableClock extends java.time.Clock {
+    private java.time.Instant now = java.time.Instant.parse("2026-01-05T15:00:00Z");
+
+    void advance(long seconds) {
+      now = now.plusSeconds(seconds);
+    }
+
+    @Override
+    public java.time.ZoneId getZone() {
+      return java.time.ZoneOffset.UTC;
+    }
+
+    @Override
+    public java.time.Clock withZone(java.time.ZoneId zone) {
+      return this;
+    }
+
+    @Override
+    public java.time.Instant instant() {
+      return now;
+    }
   }
 }
