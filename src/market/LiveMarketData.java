@@ -124,8 +124,10 @@ public class LiveMarketData {
                     + "Not in cache (fetched): %d (%d failed)%n"
                     + "Calls saved by cache: %.1f%%%n"
                     + "Total Finnhub API calls: %d%n"
+                    + "Waited for the rate limit: %d times (%.1f s)%n"
                     + "Cache time: %d s",
             s.requests(), s.hits(), s.upstreamCalls(), s.failures(), s.callsSavedPercent(),
-            client.getRequestCount(), quotes.getTtl().toSeconds());
+            client.getRequestCount(), client.getLimiter().getWaits(),
+            client.getLimiter().getWaitedMillis() / 1000.0, quotes.getTtl().toSeconds());
   }
 }

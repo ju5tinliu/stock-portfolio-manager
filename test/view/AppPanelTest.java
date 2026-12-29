@@ -27,7 +27,8 @@ public class AppPanelTest {
     for (Component c : container.getComponents()) {
       if (c instanceof JButton) {
         found.add((JButton) c);
-      } else if (c instanceof Container && !(c instanceof JComboBox)) {
+      } else if (c instanceof Container && !(c instanceof JComboBox)
+              && !(c instanceof javax.swing.JScrollPane)) {
         found.addAll(buttons((Container) c));
       }
     }
@@ -45,6 +46,11 @@ public class AppPanelTest {
       verify(onChoice).accept(AppPanel.CHOICES[i]);
     }
     verifyNoMoreInteractions(onChoice);
+  }
+
+  @Test
+  public void hasOrdersPanel() {
+    org.junit.Assert.assertNotNull(new AppPanel(choice -> { }).getOrdersPanel());
   }
 
   @Test

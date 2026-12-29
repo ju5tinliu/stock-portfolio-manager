@@ -36,7 +36,11 @@ public class ConsoleView implements IConsoleView {
     System.out.println("13. Reload Portfolios");
     System.out.println("14. Get Live Quotes");
     System.out.println("15. Search Symbols");
-    System.out.println("16. View API Usage");
+    System.out.println("16. View API and Order Stats");
+    System.out.println("17. Place Order");
+    System.out.println("18. View Orders");
+    System.out.println("19. Cancel Order");
+    System.out.println("20. View Paper Account");
     System.out.println("0. Exit");
     System.out.println("\n\nChanges are saved automatically.");
   }

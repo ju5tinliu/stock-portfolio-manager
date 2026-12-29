@@ -21,6 +21,12 @@ public class FinnhubClient {
   /** Environment variable holding the Finnhub API key. */
   public static final String API_KEY_ENV = "FINNHUB_API_KEY";
 
+  /** Environment variable for the plan's calls-per-minute limit. */
+  public static final String CALLS_PER_MINUTE_ENV = "FINNHUB_CALLS_PER_MINUTE";
+
+  /** The free plan's limit, from Finnhub's x-ratelimit-limit response header. */
+  public static final int FREE_PLAN_CALLS_PER_MINUTE = 60;
+
   static final String BASE_URL = "https://finnhub.io/api/v1";
 
   /** Sends one HTTP GET. */
@@ -47,24 +53,56 @@ public class FinnhubClient {
 
   private final String apiKey;
   private final Transport transport;
+  private final RateLimiter limiter;
   private final AtomicLong requestCount = new AtomicLong();
 
   /**
-   * Creates a client that reads the key from {@value #API_KEY_ENV} and uses real HTTP.
+   * Creates a client that reads the key from {@value #API_KEY_ENV} and the limit from
+   * {@value #CALLS_PER_MINUTE_ENV}, and uses real HTTP.
    */
   public FinnhubClient() {
-    this(System.getenv(API_KEY_ENV), httpTransport());
+    this(System.getenv(API_KEY_ENV), httpTransport(),
+            RateLimiter.perMinute(callsPerMinute(System.getenv(CALLS_PER_MINUTE_ENV))));
   }
 
   /**
-   * Creates a client with the given key and transport.
+   * Creates a client with no rate limit.
    *
    * @param apiKey    the Finnhub API key, or null/blank if there is none
    * @param transport sends the HTTP requests
    */
   public FinnhubClient(String apiKey, Transport transport) {
+    this(apiKey, transport, RateLimiter.unlimited());
+  }
+
+  /**
+   * Creates a client.
+   *
+   * @param apiKey    the Finnhub API key, or null/blank if there is none
+   * @param transport sends the HTTP requests
+   * @param limiter   keeps requests within the plan's rate limit
+   */
+  public FinnhubClient(String apiKey, Transport transport, RateLimiter limiter) {
     this.apiKey = apiKey == null ? "" : apiKey.trim();
     this.transport = transport;
+    this.limiter = limiter;
+  }
+
+  static int callsPerMinute(String value) {
+    try {
+      return value == null ? FREE_PLAN_CALLS_PER_MINUTE : Integer.parseInt(value.trim());
+    } catch (NumberFormatException e) {
+      return FREE_PLAN_CALLS_PER_MINUTE;
+    }
+  }
+
+  /**
+   * Returns the rate limiter, for its counts.
+   *
+   * @return the limiter
+   */
+  public RateLimiter getLimiter() {
+    return limiter;
   }
 
   /**
@@ -103,6 +141,12 @@ public class FinnhubClient {
     query.add("token=" + encode(apiKey));
     URI uri = URI.create(BASE_URL + path + "?" + query);
 
+    try {
+      limiter.acquire();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IOException("Interrupted while waiting for Finnhub's rate limit", e);
+    }
     requestCount.incrementAndGet();
     Response response = transport.get(uri);
     switch (response.status()) {

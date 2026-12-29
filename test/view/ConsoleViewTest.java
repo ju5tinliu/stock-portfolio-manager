@@ -60,7 +60,11 @@ public class ConsoleViewTest {
             "13. Reload Portfolios\n" +
             "14. Get Live Quotes\n" +
             "15. Search Symbols\n" +
-            "16. View API Usage\n" +
+            "16. View API and Order Stats\n" +
+            "17. Place Order\n" +
+            "18. View Orders\n" +
+            "19. Cancel Order\n" +
+            "20. View Paper Account\n" +
             "0. Exit\n" +
             "\n\nChanges are saved automatically.\n";
 

@@ -40,14 +40,19 @@ public class AppPanel extends JPanel {
     "Reload Portfolios",
     "Get Live Quotes",
     "Search Symbols",
-    "View API Usage",
+    "View API and Order Stats",
+    "Place Order",
+    "View Orders",
+    "Cancel Order",
+    "View Paper Account",
     "Exit"
   };
 
   /** Menu number for each button. */
-  static final int[] CHOICES = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 0};
+  static final int[] CHOICES = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 0};
 
   private final DefaultComboBoxModel<String> portfolioModel = new DefaultComboBoxModel<>();
+  private final OrdersPanel ordersPanel = new OrdersPanel();
 
   /**
    * Builds the panel.
@@ -79,6 +84,7 @@ public class AppPanel extends JPanel {
     portfolioPanel.setLayout(new BoxLayout(portfolioPanel, BoxLayout.X_AXIS));
     portfolioPanel.add(new JComboBox<>(portfolioModel));
     rightPanel.add(portfolioPanel);
+    rightPanel.add(ordersPanel);
 
     add(rightPanel, BorderLayout.CENTER);
   }
@@ -88,11 +94,20 @@ public class AppPanel extends JPanel {
     imagePanel.setBorder(BorderFactory.createTitledBorder(""));
     URL imageUrl = AppPanel.class.getResource("/stocks.jpg");
     if (imageUrl != null) {
-      Image scaled = new ImageIcon(imageUrl).getImage().getScaledInstance(400, 400,
+      Image scaled = new ImageIcon(imageUrl).getImage().getScaledInstance(260, 260,
               Image.SCALE_SMOOTH);
       imagePanel.add(new JLabel(new ImageIcon(scaled)), BorderLayout.CENTER);
     }
     return imagePanel;
+  }
+
+  /**
+   * Returns the paper-trading panel.
+   *
+   * @return the orders panel
+   */
+  public OrdersPanel getOrdersPanel() {
+    return ordersPanel;
   }
 
   /**

@@ -2,8 +2,9 @@
 
 [![CI](https://github.com/ju5tinliu/stock-portfolio-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/ju5tinliu/stock-portfolio-manager/actions/workflows/ci.yml)
 
-A Java desktop app for building and analyzing stock portfolios. It uses daily price history from the
-[Alpha Vantage](https://www.alphavantage.co/) API and live quotes from the [Finnhub](https://finnhub.io/) API. It has a Swing GUI and a text-based console mode,
+A Java desktop app for building and analyzing stock portfolios and paper trading. It uses daily price
+history from the [Alpha Vantage](https://www.alphavantage.co/) API and live quotes from the
+[Finnhub](https://finnhub.io/) API. It has a Swing GUI and a text-based console mode,
 and is structured with the Model-View-Controller (MVC) pattern: both interfaces share one controller.
 
 Built as the final project for an Object-Oriented Design course.
@@ -26,9 +27,16 @@ Built as the final project for an Object-Oriented Design course.
 - **Symbol search**: look up any of the US-listed securities Finnhub supports (about 31,000,
   including 18,000+ common stocks) by ticker or company name. The list is downloaded once and
   reused for a week.
+- **Paper trading**: a simulated account that starts with $100,000. Place **market**, **limit** and
+  **stop-loss** orders on live prices. Market orders fill at once; limit and stop-loss orders are
+  checked every second by a background service and fill when the price reaches them. Cash for
+  open buy orders and shares for open sell orders are set aside, so two orders can't spend the
+  same money. The account and orders are saved to `trading/paper-account.xml`.
+- **Rate limiting**: requests are spaced to stay within Finnhub's 60 calls a minute (the free
+  plan's limit). Set `FINNHUB_CALLS_PER_MINUTE` if your plan allows more.
 - **Quote cache and API usage**: recent quotes are reused for a few seconds instead of calling the
-  API again. The app counts every request, so *View API Usage* shows exactly how many calls the
-  cache saved.
+  API again. The app counts every request and times every order, so *View API and Order Stats*
+  shows exactly how many calls the cache saved and how fast orders executed.
 - **Data caching**: price data is cached to CSV for a day to stay within the API's rate limits;
   API errors (such as hitting the rate limit) are never saved as price data
 
@@ -70,8 +78,9 @@ java -jar target/stock-portfolio-manager.jar -text    # console mode
 `mvn verify` runs the tests, writes a coverage report to `target/site/jacoco/index.html`, and
 fails if line coverage drops below 85%.
 
-Saved portfolios go in a `portfolios/` folder, cached prices in `data_<SYMBOL>.csv` files and the
-symbol list in `symbols_US.tsv`, all in the folder you run the app from.
+Saved portfolios go in a `portfolios/` folder, the paper account in `trading/`, cached prices in
+`data_<SYMBOL>.csv` files and the symbol list in `symbols_US.tsv`, all in the folder you run the app
+from. To reset the paper account, delete `trading/paper-account.xml`.
 
 ### Run with Docker
 
@@ -81,8 +90,29 @@ display for the GUI):
 ```bash
 docker build -t stock-portfolio-manager .
 docker run -it --rm -e ALPHAVANTAGE_API_KEY -e FINNHUB_API_KEY \
-  -v "$PWD/portfolios:/app/portfolios" stock-portfolio-manager
+  -v "$PWD/portfolios:/app/portfolios" -v "$PWD/trading:/app/trading" stock-portfolio-manager
 ```
+
+## Measured performance
+
+From a live run on December 29, 2026 (after market close, so prices were the day's last trade),
+with open orders on 7 stocks and the background service checking every second for 2.5 minutes.
+These numbers come from the app's *View API and Order Stats* screen:
+
+| What | Result |
+|---|---|
+| Price requests (background checks, order placing, quote and account screens) | 592 |
+| Finnhub API calls actually made | 120 |
+| **API calls saved by the 5-second quote cache** | **79.7%** |
+| Market order, placed to filled (includes fetching the price) | median 23 ms, max 221 ms (first call, includes connection setup) |
+| Limit/stop order, qualifying price received to filled | median 0.02 ms |
+| One background check of all open orders (includes API calls) | median 0.41 ms, 95th percentile 109 ms, max 245 ms |
+| Rate-limit waits | 0 (48 calls a minute, under the 60 allowed) |
+
+Because the service checks every second and a check takes at most about a quarter of a second, a
+limit or stop-loss order fills within about 1.25 seconds of its price showing up in Finnhub's
+quotes. The quote cache is a trade-off: a price can be up to 5 seconds old. Lower
+`QUOTE_CACHE_TTL_SECONDS` for fresher prices at the cost of more API calls.
 
 ## Project structure
 
@@ -90,8 +120,11 @@ docker run -it --rm -e ALPHAVANTAGE_API_KEY -e FINNHUB_API_KEY \
 src/
   StockTradingAppGUI.java     App entry point: opens the GUI, or the console with -text
   model/                      Stock, Portfolio, PortfolioRebalancer, date and price helpers
-  market/                     Live data: Finnhub client, quote cache, symbol list, JSON reader
-  view/                       Console view, dialog view and the GUI window panel
+  market/                     Live data: Finnhub client, rate limiter, quote cache, symbol list,
+                              JSON reader
+  trading/                    Paper account, orders, order engine, background order service,
+                              latency tracking, saving to XML
+  view/                       Console view, dialog view, the GUI window panel and orders panel
   controller/commands/        MainController (menu logic shared by both interfaces), GUI
                               controller, Alpha Vantage, stock and portfolio controllers
 test/                         JUnit 4 + Mockito tests and a fake price source
@@ -104,7 +137,7 @@ diagram is in [`res/diagram.png`](res/diagram.png).
 
 ## Tests
 
-The 186 tests run against the real classes, with no network access and no changes to your saved
+The 235 tests run against the real classes, with no network access and no changes to your saved
 portfolios:
 
 - Prices come from an in-memory fake (`test/controller/commands/FakeMarketData.java`), and the
@@ -112,12 +145,16 @@ portfolios:
 - The quote cache is tested with a clock the test controls, including a simulated polling workload
   (20 tickers checked every second for a minute: with the 5-second cache, 240 of 1,200 requests
   reach the API, 80% fewer) and 8 threads asking for the same ticker at once (one API call).
+- The order engine is tested for each order type's trigger, cash and share reservations,
+  rejections, cancelling, one price lookup per stock per check, and 600 orders and checks running
+  on 8 threads at once with the account still adding up. The rate limiter is tested with a fake
+  clock.
 - Mockito stands in for the user in the menu tests (scripted answers to prompts) and checks how
   classes call each other, such as the rebalancer selling before it buys.
 - File tests use temporary folders.
 - GUI tests build the window panel without showing it, so they also run on servers with no display.
 
-Line coverage is about 91% (JaCoCo). The parts not covered are the real HTTP requests and the
+Line coverage is about 92% (JaCoCo). The parts not covered are the real HTTP requests and the
 few lines that open the window.
 
 ## Continuous integration

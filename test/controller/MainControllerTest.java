@@ -27,6 +27,9 @@ import market.FinnhubQuoteProvider;
 import market.LiveMarketData;
 import market.SymbolDirectory;
 import model.Portfolio;
+import trading.OrderEngine;
+import trading.PaperAccount;
+import trading.Position;
 import view.IConsoleView;
 
 import static org.junit.Assert.assertEquals;
@@ -60,6 +63,7 @@ public class MainControllerTest {
   private MainController controller;
   private LiveMarketData live;
   private MutableClock clock;
+  private OrderEngine trading;
 
   @Before
   public void setUp() {
@@ -92,10 +96,11 @@ public class MainControllerTest {
             new FinnhubQuoteProvider(client), java.time.Duration.ofSeconds(5), clock),
             new SymbolDirectory(client, new File(tmp.getRoot(), "symbols.tsv"),
                     SymbolDirectory.DEFAULT_MAX_AGE, clock));
+    trading = engine(new PaperAccount());
     dir = new File(tmp.getRoot(), "portfolios");
     portfolios = new PortfolioControllerImpl(prices, dir);
     controller = new MainController(view, new StockControllerImpl(), portfolios, prices, dir,
-            live);
+            live, trading);
     assertTrue(controller.initialize());
   }
 
@@ -281,7 +286,7 @@ public class MainControllerTest {
   public void runStopsIfFolderCannotBeCreated() throws IOException {
     File blocker = tmp.newFile("blocker");
     MainController broken = new MainController(view, new StockControllerImpl(), portfolios,
-            prices, new File(blocker, "sub"), live);
+            prices, new File(blocker, "sub"), live, trading);
     broken.run();
     verify(view, never()).displayMenu();
   }
@@ -292,7 +297,7 @@ public class MainControllerTest {
     doThrow(new IOException("disk on fire")).when(mockPortfolios)
             .loadAllPortfoliosFromDirectory(anyString());
     MainController c = new MainController(view, new StockControllerImpl(), mockPortfolios,
-            prices, dir, live);
+            prices, dir, live, trading);
     c.initialize();
     verify(view).displayMessage("Error loading portfolios: disk on fire");
     script();
@@ -308,7 +313,7 @@ public class MainControllerTest {
     when(mockPortfolios.getAllPortfolios()).thenReturn(
             java.util.Collections.singletonMap("A", new Portfolio("A")));
     MainController c = new MainController(view, new StockControllerImpl(), mockPortfolios,
-            prices, dir, live);
+            prices, dir, live, trading);
 
     script("New");
     c.handleChoice(4);
@@ -378,7 +383,7 @@ public class MainControllerTest {
             new SymbolDirectory(noKey, new File(tmp.getRoot(), "none.tsv"),
                     SymbolDirectory.DEFAULT_MAX_AGE, clock));
     MainController c = new MainController(view, new StockControllerImpl(), portfolios, prices,
-            dir, offline);
+            dir, offline, trading);
     script("AAPL");
     c.handleChoice(14);
     verify(view).displayMessage("AAPL: FINNHUB_API_KEY is not set, so live market data is "
@@ -411,5 +416,111 @@ public class MainControllerTest {
     public java.time.Instant instant() {
       return now;
     }
+  }
+
+  /** An engine using the fake quotes; each latency measurement reads as 1 ms. */
+  private OrderEngine engine(PaperAccount account) {
+    java.util.concurrent.atomic.AtomicLong nanos = new java.util.concurrent.atomic.AtomicLong();
+    return new OrderEngine(account, new java.util.ArrayList<>(), live.quotes(), clock,
+        () -> nanos.getAndAdd(1_000_000), (a, o) -> { });
+  }
+
+  @Test
+  public void marketBuyFillsAndShowsInAccount() {
+    assertEquals("Order #1 filled: bought 10 AAPL at $190.50 ($1,905.00).",
+            last(choose(17, "AAPL", "1", "b", "10")));
+    String account = last(choose(20));
+    assertTrue(account, account.startsWith("Cash: $98,095.00\n"));
+    assertTrue(account, account.contains("AAPL   10 shares, average cost $190.50, price $190.50,"
+            + " value $1,905.00, gain $0.00 (+0.00%)"));
+    assertTrue(account, account.contains("Total value: $100,000.00 (started with $100,000.00)"));
+    assertTrue(account, account.endsWith("Realized gain: $0.00"));
+  }
+
+  @Test
+  public void limitOrderWaitsAndCanBeCancelled() {
+    assertEquals("Order #1 placed: buy 5 AAPL, limit $180.00. It will execute when the price is"
+            + " $180.00 or lower.", last(choose(17, "AAPL", "limit", "BUY", "5", "180")));
+    assertEquals("Open orders:\n  #1    buy 5 AAPL, limit $180.00            pending\n"
+            + "Recent orders: none", last(choose(18)).replace("\r", ""));
+    String account = last(choose(20));
+    assertTrue(account, account.startsWith("Cash: $100,000.00 ($99,100.00 available; the rest is"
+            + " set aside for open buy orders)"));
+    assertTrue(account, account.contains("Positions: none"));
+
+    assertEquals("Order #1 cancelled: buy 5 AAPL, limit $180.00.",
+            last(choose(19, "#1")));
+    assertTrue(last(choose(18)).replace("\r", "").endsWith(
+            "Recent orders:\n  #1    buy 5 AAPL, limit $180.00            cancelled"));
+  }
+
+  @Test
+  public void stopLossSkipsSideQuestion() {
+    choose(17, "AAPL", "1", "B", "10");
+    assertEquals("Order #2 placed: sell 10 AAPL, stop-loss $150.00. It will execute when the"
+            + " price falls to $150.00 or below.", last(choose(17, "AAPL", "3", "10", "150")));
+  }
+
+  @Test
+  public void ordersListShowsFillsAndRejections() {
+    choose(17, "AAPL", "1", "B", "10");
+    choose(17, "AAPL", "1", "B", "1000");
+    String orders = last(choose(18)).replace("\r", "");
+    assertTrue(orders, orders.contains("  #2    buy 1000 AAPL, market                rejected: Not enough cash"));
+    assertTrue(orders, orders.contains("  #1    buy 10 AAPL, market                  filled at $190.50"));
+  }
+
+  @Test
+  public void marketOrderWithoutPriceIsReported() {
+    assertEquals("Couldn't place the order: No quote available for ZZZZ. Check the ticker.",
+            last(choose(17, "ZZZZ", "1", "B", "1")));
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void badOrderTypeIsRejected() {
+    script("AAPL", "4");
+    controller.handleChoice(17);
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void badSideIsRejected() {
+    script("AAPL", "1", "hold");
+    controller.handleChoice(17);
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void cancelNeedsANumber() {
+    script("first");
+    controller.handleChoice(19);
+  }
+
+  @Test
+  public void statsIncludeLatencyAndBackgroundErrors() {
+    String before = last(choose(16));
+    assertTrue(before, before.contains("Market orders, place to fill (includes the price lookup):"
+            + " no orders yet"));
+    choose(17, "AAPL", "1", "B", "1");
+    choose(17, "ZZZZ", "2", "B", "1", "5");
+    trading.checkPendingOrders();
+    String stats = last(choose(16));
+    assertTrue(stats, stats.contains("Market orders, place to fill (includes the price lookup):"
+            + " 1 order: median 1.00 ms, 95th percentile 1.00 ms, max 1.00 ms"));
+    assertTrue(stats, stats.contains("Limit/stop orders, price received to fill: no orders yet"));
+    assertTrue(stats, stats.contains("Background checks (includes price lookups): 1 check:"));
+    assertTrue(stats, stats.endsWith("Last background error: ZZZZ: No quote available for ZZZZ."
+            + " Check the ticker."));
+  }
+
+  @Test
+  public void accountWithoutPriceLeavesOutTotal() {
+    trading = engine(new PaperAccount(500, 12.5, java.util.List.of(
+            new Position("ZZZZ", 2, 10))));
+    MainController c = new MainController(view, new StockControllerImpl(), portfolios, prices,
+            dir, live, trading);
+    c.handleChoice(20);
+    ArgumentCaptor<String> shown = ArgumentCaptor.forClass(String.class);
+    verify(view).displayMessage(shown.capture());
+    assertEquals("Cash: $500.00\nPositions:\n  ZZZZ   2 shares, average cost $10.00, price "
+            + "unavailable\nRealized gain: $12.50", shown.getValue().replace("\r", ""));
   }
 }
