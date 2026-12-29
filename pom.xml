@@ -31,17 +31,6 @@
   </dependencies>
 
   <build>
-    <!-- Keeps the original IntelliJ layout: code in src/, tests in test/. -->
-    <sourceDirectory>src</sourceDirectory>
-    <testSourceDirectory>test</testSourceDirectory>
-    <resources>
-      <resource>
-        <directory>src</directory>
-        <includes>
-          <include>*.jpg</include>
-        </includes>
-      </resource>
-    </resources>
     <finalName>stock-portfolio-manager</finalName>
 
     <plugins>
@@ -116,7 +105,7 @@
         <configuration>
           <archive>
             <manifest>
-              <mainClass>StockTradingAppGUI</mainClass>
+              <mainClass>io.github.ju5tinliu.portfolio.app.StockPortfolioApp</mainClass>
             </manifest>
           </archive>
         </configuration>

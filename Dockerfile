@@ -4,7 +4,6 @@ WORKDIR /app
 COPY pom.xml .
 RUN mvn -B -q dependency:go-offline
 COPY src src
-COPY test test
 RUN mvn -B verify
 
 FROM eclipse-temurin:17-jre
