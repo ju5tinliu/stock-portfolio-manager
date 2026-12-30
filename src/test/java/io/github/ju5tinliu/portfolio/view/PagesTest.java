@@ -12,6 +12,8 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
 
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -182,11 +184,13 @@ public class PagesTest {
   }
 
   @Test
-  public void topBarSearchAndTools() {
-    List<String> opened = new ArrayList<>();
+  public void topBarSearchAndTools() throws Exception {
+    List<String> opened = new CopyOnWriteArrayList<>();
     List<Integer> tools = new ArrayList<>();
     int[] home = {0};
-    TopBar bar = new TopBar(q -> List.of(), opened::add, () -> home[0]++, tools::add);
+    Listing apple = new Listing("AAPL", "APPLE INC", "Common Stock");
+    TopBar bar = new TopBar(q -> q.equals("apple") ? List.of(apple) : List.of(), opened::add,
+        () -> home[0]++, tools::add);
 
     bar.showResults(List.of(new Listing("AAPL", "APPLE INC", "Common Stock"),
         new Listing("AAP", "A&P <CO>", "")));
@@ -199,12 +203,36 @@ public class PagesTest {
     bar.showResults(List.of());
     assertFalse(find(bar.getSuggestions(), JMenuItem.class).get(0).isEnabled());
 
-    bar.getSearchField().setText("msft");
+    assertEquals(-1, bar.getSelected());
+
+    // Enter opens the highlighted suggestion, not the typed text; arrows move the highlight.
+    bar.getSearchField().setText("appl");
+    bar.showResults(List.of(apple, new Listing("AMAT", "APPLIED MATERIALS INC", "")));
+    assertEquals(0, bar.getSelected());
+    press(bar, "DOWN");
+    assertEquals(1, bar.getSelected());
+    press(bar, "DOWN");
+    assertEquals(0, bar.getSelected());
+    press(bar, "UP");
+    assertEquals(1, bar.getSelected());
+    press(bar, "ESCAPE");
     bar.getSearchField().postActionEvent();
-    assertEquals(List.of("AAPL", "msft"), opened);
+    assertEquals(List.of("AAPL", "AMAT"), opened);
     assertEquals("", bar.getSearchField().getText());
+
+    // Enter before the suggestions arrive searches first and opens the best match.
+    bar.getSearchField().setText("apple");
+    bar.getSearchField().postActionEvent();
+    waitFor(() -> opened.size() == 3);
+    assertEquals("AAPL", opened.get(2));
+    // With no match, the typed text is opened as is (the stock page then reports it).
+    bar.getSearchField().setText("zzzz");
+    bar.getSearchField().postActionEvent();
+    waitFor(() -> opened.size() == 4);
+    assertEquals("zzzz", opened.get(3));
     bar.getSearchField().postActionEvent(); // empty: nothing opens
-    assertEquals(2, opened.size());
+    Thread.sleep(50);
+    assertEquals(4, opened.size());
 
     List<JMenuItem> toolItems = find(bar.getToolsMenu(), JMenuItem.class);
     assertEquals(TopBar.TOOLS.length, toolItems.size());
@@ -240,5 +268,17 @@ public class PagesTest {
     pill.setSize(80, 30);
     ThemeAndChartTest.paint(pill);
     assertEquals(Theme.LOSS, pill.getColor());
+  }
+
+  private static void press(TopBar bar, String key) {
+    bar.getSearchField().getActionMap().get(key).actionPerformed(null);
+  }
+
+  private static void waitFor(BooleanSupplier condition) throws InterruptedException {
+    long end = System.currentTimeMillis() + 5000;
+    while (!condition.getAsBoolean() && System.currentTimeMillis() < end) {
+      Thread.sleep(10);
+    }
+    assertTrue(condition.getAsBoolean());
   }
 }

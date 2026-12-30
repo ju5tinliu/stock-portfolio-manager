@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -68,8 +69,12 @@ public class SymbolDirectory {
   }
 
   /**
-   * Searches by ticker or name. An exact ticker match comes first, then tickers starting with
-   * the query, then names containing it.
+   * Searches by ticker or name. An exact ticker match comes first. For queries of up to three
+   * letters, tickers starting with the query come next, then names starting with it; longer
+   * queries are more likely a company name, so those two groups swap. Names containing the query
+   * come last. Within the middle groups, company shares come before funds and other securities,
+   * then shorter tickers and names come first, so "MSF" finds MSFT before the MSFT-tracking ETFs
+   * and "APPLE INC" comes before "APPLE HOSPITALITY REIT INC".
    */
   public List<Listing> search(String query, int limit) throws IOException {
     String q = query.trim().toUpperCase(Locale.ROOT);
@@ -77,21 +82,42 @@ public class SymbolDirectory {
       return Collections.emptyList();
     }
     List<Listing> exact = new ArrayList<>();
-    List<Listing> prefix = new ArrayList<>();
-    List<Listing> name = new ArrayList<>();
+    List<Listing> symbolStart = new ArrayList<>();
+    List<Listing> nameStart = new ArrayList<>();
+    List<Listing> nameContains = new ArrayList<>();
     for (Listing listing : load().values()) { // sorted by symbol
+      String name = listing.description().toUpperCase(Locale.ROOT);
       if (listing.symbol().equals(q)) {
         exact.add(listing);
       } else if (listing.symbol().startsWith(q)) {
-        prefix.add(listing);
-      } else if (listing.description().toUpperCase(Locale.ROOT).contains(q)) {
-        name.add(listing);
+        symbolStart.add(listing);
+      } else if (name.startsWith(q)) {
+        nameStart.add(listing);
+      } else if (name.contains(q)) {
+        nameContains.add(listing);
       }
     }
+    symbolStart.sort(Comparator.comparingInt(SymbolDirectory::kindRank)
+        .thenComparingInt(l -> l.symbol().length()));
+    nameStart.sort(Comparator.comparingInt(SymbolDirectory::kindRank)
+        .thenComparingInt(l -> l.description().length()));
     List<Listing> results = new ArrayList<>(exact);
-    results.addAll(prefix);
-    results.addAll(name);
+    if (q.length() <= 3) {
+      results.addAll(symbolStart);
+      results.addAll(nameStart);
+    } else {
+      results.addAll(nameStart);
+      results.addAll(symbolStart);
+    }
+    results.addAll(nameContains);
     return results.size() > limit ? results.subList(0, limit) : results;
+  }
+
+  private static int kindRank(Listing listing) {
+    return switch (listing.type()) {
+      case "Common Stock", "ADR", "REIT" -> 0;
+      default -> 1;
+    };
   }
 
   private Map<String, Listing> load() throws IOException {

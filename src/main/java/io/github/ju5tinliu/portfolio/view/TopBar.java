@@ -4,11 +4,14 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.event.ActionEvent;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -16,6 +19,7 @@ import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.SwingWorker;
 import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
@@ -61,6 +65,10 @@ public class TopBar extends JPanel {
   private final SearchSource source;
   private final Consumer<String> onOpenStock;
   private final Timer debounce;
+  private final List<JMenuItem> resultItems = new ArrayList<>();
+  private List<Listing> shown = List.of();
+  private String shownQuery = "";
+  private int selected = -1;
 
   /**
    * Builds the bar.
@@ -88,6 +96,9 @@ public class TopBar extends JPanel {
     search.putClientProperty("JTextField.showClearButton", true);
     search.setPreferredSize(new Dimension(360, 36));
     search.addActionListener(e -> openTyped());
+    bindKey("DOWN", () -> moveSelection(1));
+    bindKey("UP", () -> moveSelection(-1));
+    bindKey("ESCAPE", () -> suggestions.setVisible(false));
     debounce = new Timer(200, e -> runSearch(search.getText().trim()));
     debounce.setRepeats(false);
     search.getDocument().addDocumentListener(new DocumentListener() {
@@ -128,10 +139,66 @@ public class TopBar extends JPanel {
     add(right, BorderLayout.EAST);
   }
 
+  private void bindKey(String key, Runnable action) {
+    search.getInputMap().put(KeyStroke.getKeyStroke(key), key);
+    search.getActionMap().put(key, new AbstractAction() {
+      @Override
+      public void actionPerformed(ActionEvent e) {
+        action.run();
+      }
+    });
+  }
+
+  /**
+   * Enter opens the highlighted suggestion, so "apple" or "appl" opens AAPL. If the suggestions
+   * for this text have not arrived yet, it searches first and opens the best match. The typed
+   * text is opened as is only when nothing matches.
+   */
   private void openTyped() {
     String text = search.getText().trim();
-    if (!text.isEmpty()) {
-      open(text);
+    if (text.isEmpty()) {
+      return;
+    }
+    if (text.equals(shownQuery) && selected >= 0) {
+      open(shown.get(selected).symbol());
+      return;
+    }
+    new SwingWorker<List<Listing>, Void>() {
+      @Override
+      protected List<Listing> doInBackground() throws Exception {
+        return source.search(text);
+      }
+
+      @Override
+      protected void done() {
+        if (!text.equals(search.getText().trim())) {
+          return; // the user has changed the text since
+        }
+        List<Listing> results;
+        try {
+          results = get();
+        } catch (InterruptedException | ExecutionException e) {
+          results = List.of();
+        }
+        open(results.isEmpty() ? text : results.get(0).symbol());
+      }
+    }.execute();
+  }
+
+  private void moveSelection(int step) {
+    if (resultItems.isEmpty()) {
+      return;
+    }
+    select(Math.floorMod(selected + step, resultItems.size()));
+    if (!suggestions.isVisible() && search.isShowing()) {
+      suggestions.show(search, 0, search.getHeight() + 4);
+    }
+  }
+
+  private void select(int index) {
+    selected = index;
+    for (int i = 0; i < resultItems.size(); i++) {
+      resultItems.get(i).setArmed(i == index);
     }
   }
 
@@ -168,13 +235,18 @@ public class TopBar extends JPanel {
 
   void showResults(List<Listing> results) {
     suggestions.removeAll();
+    resultItems.clear();
+    shown = List.copyOf(results);
+    shownQuery = search.getText().trim();
     for (Listing listing : results) {
       JMenuItem item = new JMenuItem("<html><b>" + listing.symbol() + "</b>&nbsp;&nbsp;"
           + "<font color='#6E7781'>" + escape(Theme.companyName(listing.description()))
           + "</font></html>");
       item.addActionListener(e -> open(listing.symbol()));
       suggestions.add(item);
+      resultItems.add(item);
     }
+    select(results.isEmpty() ? -1 : 0);
     if (results.isEmpty()) {
       JMenuItem none = new JMenuItem("No matches");
       none.setEnabled(false);
@@ -206,6 +278,10 @@ public class TopBar extends JPanel {
 
   JPopupMenu getToolsMenu() {
     return toolsMenu;
+  }
+
+  int getSelected() {
+    return selected;
   }
 
   JTextField getSearchField() {

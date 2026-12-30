@@ -81,6 +81,35 @@ public class SymbolDirectoryTest {
   }
 
   @Test
+  public void longerQueriesPreferCompanyNames() throws IOException {
+    body = "[{\"symbol\":\"APPLF\",\"description\":\"ALPHAPOLIS CO LTD\"},"
+        + "{\"symbol\":\"AAPI\",\"description\":\"APPLE ISPORT GROUP INC\"},"
+        + "{\"symbol\":\"AAPL\",\"description\":\"APPLE INC\"},"
+        + "{\"symbol\":\"AMAT\",\"description\":\"APPLIED MATERIALS INC\"},"
+        + "{\"symbol\":\"AAPX\",\"description\":\"T-REX 2X APPLE\"}]";
+    SymbolDirectory dir = directory();
+    // Four letters: names starting with the query (shortest first) beat the ticker prefix.
+    assertEquals(List.of("AAPL", "AMAT", "AAPI", "APPLF", "AAPX"),
+        symbols(dir.search("appl", 10)));
+    assertEquals(List.of("AAPL", "AAPI", "AAPX"), symbols(dir.search("apple", 10)));
+    // Three letters or fewer: tickers starting with the query still come first.
+    assertEquals(List.of("APPLF", "AAPL", "AMAT", "AAPI", "AAPX"),
+        symbols(dir.search("app", 10)));
+  }
+
+  @Test
+  public void companySharesComeBeforeFunds() throws IOException {
+    body = "[{\"symbol\":\"MSFC\",\"description\":\"2X MSFT ETF\",\"type\":\"ETP\"},"
+        + "{\"symbol\":\"MSFFS\",\"description\":\"MASTERWORKS LLC\","
+        + "\"type\":\"Common Stock\"},"
+        + "{\"symbol\":\"MSFT\",\"description\":\"MICROSOFT CORP\",\"type\":\"Common Stock\"},"
+        + "{\"symbol\":\"MSFX\",\"description\":\"MICROSOFT 2X\",\"type\":\"ETP\"}]";
+    SymbolDirectory dir = directory();
+    assertEquals(List.of("MSFT", "MSFFS", "MSFC", "MSFX"), symbols(dir.search("msf", 10)));
+    assertEquals(List.of("MSFT", "MSFX"), symbols(dir.search("microsoft", 10)));
+  }
+
+  @Test
   public void searchRanksExactThenPrefixThenName() throws IOException {
     SymbolDirectory dir = directory();
     assertEquals(List.of("AAP", "AAPL"), symbols(dir.search("aap", 10)));
